@@ -24,15 +24,17 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.meta.wearable.dat.camera.StreamSession
-import com.meta.wearable.dat.camera.startStreamSession
+import com.meta.wearable.dat.camera.Stream
+import com.meta.wearable.dat.camera.addCamera
 import com.meta.wearable.dat.camera.types.PhotoData
 import com.meta.wearable.dat.camera.types.StreamConfiguration
-import com.meta.wearable.dat.camera.types.StreamSessionState
+import com.meta.wearable.dat.camera.types.StreamState
 import com.meta.wearable.dat.camera.types.VideoFrame
 import com.meta.wearable.dat.camera.types.VideoQuality
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.selectors.DeviceSelector
+import com.meta.wearable.dat.core.session.DeviceSession
+import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.gemini.GeminiSessionViewModel
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.phone.PhoneCameraManager
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
@@ -42,10 +44,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -60,7 +65,8 @@ class StreamViewModel(
   }
 
   private val deviceSelector: DeviceSelector = wearablesViewModel.deviceSelector
-  private var streamSession: StreamSession? = null
+  private var deviceSession: DeviceSession? = null
+  private var streamSession: Stream? = null
 
   private val _uiState = MutableStateFlow(INITIAL_STATE)
   val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
@@ -74,34 +80,52 @@ class StreamViewModel(
   private var phoneCameraManager: PhoneCameraManager? = null
 
   fun startStream() {
-    videoJob?.cancel()
-    stateJob?.cancel()
-
-    // Start foreground service to keep streaming alive in background / screen locked
-    StreamingService.start(getApplication())
-
-    val streamSession =
-        Wearables.startStreamSession(
-                getApplication(),
-                deviceSelector,
-                StreamConfiguration(videoQuality = VideoQuality.MEDIUM, 24),
-            )
-            .also { streamSession = it }
-    _uiState.update { it.copy(streamingMode = StreamingMode.GLASSES) }
-    videoJob = viewModelScope.launch { streamSession.videoStream.collect { handleVideoFrame(it) } }
-    stateJob =
-        viewModelScope.launch {
-          streamSession.state.collect { currentState ->
-            val prevState = _uiState.value.streamSessionState
-            _uiState.update { it.copy(streamSessionState = currentState) }
-
-            // navigate back when state transitioned to STOPPED
-            if (currentState != prevState && currentState == StreamSessionState.STOPPED) {
-              stopStream()
-              wearablesViewModel.navigateToDeviceSelection()
-            }
+    if (stateJob?.isActive == true) return
+    stateJob = viewModelScope.launch {
+      try {
+        val session = Wearables.createSession(deviceSelector).getOrThrow()
+        deviceSession = session
+        StreamingService.start(getApplication())
+        session.start()
+        val sessionState = withTimeout(15_000L) {
+          session.state.first {
+            it == DeviceSessionState.STARTED || it == DeviceSessionState.STOPPED
           }
         }
+        check(sessionState == DeviceSessionState.STARTED) { "Glasses disconnected" }
+
+        val configuration = StreamConfiguration(
+            videoQuality = VideoQuality.MEDIUM,
+            frameRate = 24,
+            compressVideo = false,
+        )
+        val stream = session.addCamera(configuration).getOrThrow().stream
+        streamSession = stream
+        stream.start().getOrThrow()
+        _uiState.update { it.copy(streamingMode = StreamingMode.GLASSES) }
+        videoJob = viewModelScope.launch { stream.videoStream.collect { handleVideoFrame(it) } }
+        stream.state.collect { currentState ->
+          _uiState.update { it.copy(streamSessionState = currentState) }
+          if (currentState == StreamState.STOPPED || currentState == StreamState.CLOSED) {
+            stopStream()
+            wearablesViewModel.navigateToDeviceSelection()
+          }
+        }
+      } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+        onGlassesStreamFailed(error)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Exception) {
+        onGlassesStreamFailed(error)
+      }
+    }
+  }
+
+  private fun onGlassesStreamFailed(error: Exception) {
+    Log.w(TAG, "Unable to start glasses video", error)
+    stopStream()
+    wearablesViewModel.navigateToDeviceSelection()
+    wearablesViewModel.setRecentError("Couldn't start glasses video. Check the glasses connection.")
   }
 
   fun startPhoneCamera(lifecycleOwner: LifecycleOwner) {
@@ -119,7 +143,7 @@ class StreamViewModel(
     _uiState.update {
       it.copy(
         streamingMode = StreamingMode.PHONE,
-        streamSessionState = StreamSessionState.STREAMING,
+        streamSessionState = StreamState.STREAMING,
       )
     }
     manager.start(lifecycleOwner)
@@ -136,6 +160,8 @@ class StreamViewModel(
     stateJob = null
     streamSession?.close()
     streamSession = null
+    deviceSession?.stop()
+    deviceSession = null
     phoneCameraManager?.stop()
     phoneCameraManager = null
     _uiState.update { INITIAL_STATE }
@@ -147,7 +173,7 @@ class StreamViewModel(
       return
     }
 
-    if (uiState.value.streamSessionState == StreamSessionState.STREAMING) {
+    if (uiState.value.streamSessionState == StreamState.STREAMING) {
       // Phone mode: capture current video frame as photo
       if (uiState.value.streamingMode == StreamingMode.PHONE) {
         uiState.value.videoFrame?.let { frame ->

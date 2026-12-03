@@ -1,6 +1,7 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.gemini
 
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsManager
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object GeminiConfig {
     const val WEBSOCKET_BASE_URL =
@@ -42,7 +43,10 @@ object GeminiConfig {
         get() = apiKey != "YOUR_GEMINI_API_KEY" && apiKey.isNotEmpty()
 
     val isOpenClawConfigured: Boolean
-        get() = openClawGatewayToken != "YOUR_OPENCLAW_GATEWAY_TOKEN"
-                && openClawGatewayToken.isNotEmpty()
-                && openClawHost != "http://YOUR_MAC_HOSTNAME.local"
+        get() {
+            val host = openClawHost.trim().toHttpUrlOrNull()?.host ?: return false
+            val token = openClawGatewayToken.trim()
+            return token.isNotEmpty() && token != "YOUR_OPENCLAW_GATEWAY_TOKEN" &&
+                !host.startsWith("your_mac_hostname", ignoreCase = true)
+        }
 }

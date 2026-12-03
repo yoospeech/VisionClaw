@@ -14,6 +14,7 @@ import android.Manifest.permission.CAMERA
 import android.Manifest.permission.INTERNET
 import android.Manifest.permission.RECORD_AUDIO
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -73,7 +74,13 @@ class MainActivity : ComponentActivity() {
     // First, ensure the app has necessary Android permissions
     checkPermissions {
       // Initialize the DAT SDK once the permissions are granted
-      Wearables.initialize(this)
+      try {
+        Wearables.initialize(this).getOrThrow()
+      } catch (error: RuntimeException) {
+        Log.e("MainActivity", "Unable to initialize the glasses SDK", error)
+        viewModel.setRecentError("Couldn't start glasses support. Check Bluetooth permissions or use the phone camera.")
+        return@checkPermissions
+      }
 
       // Start observing Wearables state after SDK is initialized
       viewModel.startMonitoring()

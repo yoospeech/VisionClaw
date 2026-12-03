@@ -222,12 +222,20 @@ class GeminiLiveService {
                 })
                 put("systemInstruction", JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().apply {
-                        put("text", GeminiConfig.systemInstruction)
+                        put(
+                            "text",
+                            GeminiConfig.systemInstruction +
+                                "\nUse built-in Google Search when the user asks to search Google " +
+                                "or needs current information. Summarize the results aloud in the user's language."
+                        )
                     }))
                 })
-                put("tools", JSONArray().put(JSONObject().apply {
-                    put("functionDeclarations", ToolDeclarations.allDeclarationsJSON())
-                }))
+                put("tools", JSONArray().apply {
+                    put(JSONObject().put("googleSearch", JSONObject()))
+                    if (GeminiConfig.isOpenClawConfigured) {
+                        put(JSONObject().put("functionDeclarations", ToolDeclarations.allDeclarationsJSON()))
+                    }
+                })
                 put("realtimeInputConfig", JSONObject().apply {
                     put("automaticActivityDetection", JSONObject().apply {
                         put("disabled", false)

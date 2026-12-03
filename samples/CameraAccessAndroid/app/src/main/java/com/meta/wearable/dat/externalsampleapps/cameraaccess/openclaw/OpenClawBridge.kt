@@ -85,6 +85,9 @@ class OpenClawBridge {
         task: String,
         toolName: String = "execute"
     ): ToolResult = withContext(Dispatchers.IO) {
+        if (!GeminiConfig.isOpenClawConfigured) {
+            return@withContext ToolResult.Failure("OpenClaw is not configured.")
+        }
         _lastToolCallStatus.value = ToolCallStatus.Executing(toolName)
 
         val url = "${GeminiConfig.openClawHost}:${GeminiConfig.openClawPort}/v1/chat/completions"
