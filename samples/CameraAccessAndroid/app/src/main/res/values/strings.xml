@@ -54,4 +54,6 @@
     <string name="getting_started_tip_led" description="Tip about capture LED">The capture LED lets others know when you\'re capturing content or going live.</string>
     <string name="getting_started_tip_photo" description="Tip about photo capture">Capture photos by tapping the camera button.</string>
     <string name="getting_started_continue" description="Continue button">Continue</string>
+    <string name="turn_camera_off">Turn camera off</string>
+    <string name="turn_camera_on">Turn camera on</string>
 </resources>

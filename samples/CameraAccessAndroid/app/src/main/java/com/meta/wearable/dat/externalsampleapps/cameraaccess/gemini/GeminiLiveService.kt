@@ -159,9 +159,22 @@ class GeminiLiveService {
         }
     }
 
+    @Volatile private var videoCapture: Any? = Any()
+
+    val isCameraEnabled: Boolean get() = videoCapture != null
+
+    @Synchronized
+    fun setCameraEnabled(enabled: Boolean) {
+        if (enabled != isCameraEnabled) {
+            videoCapture = if (enabled) Any() else null
+        }
+    }
+
     fun sendVideoFrame(bitmap: Bitmap) {
+        val capture = videoCapture ?: return
         if (_connectionState.value != GeminiConnectionState.Ready) return
         sendExecutor.execute {
+            if (videoCapture !== capture) return@execute
             val baos = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, GeminiConfig.VIDEO_JPEG_QUALITY, baos)
             val base64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
@@ -173,7 +186,9 @@ class GeminiLiveService {
                     })
                 })
             }
-            webSocket?.send(json.toString())
+            synchronized(this) {
+                if (videoCapture === capture) webSocket?.send(json.toString())
+            }
         }
     }
 

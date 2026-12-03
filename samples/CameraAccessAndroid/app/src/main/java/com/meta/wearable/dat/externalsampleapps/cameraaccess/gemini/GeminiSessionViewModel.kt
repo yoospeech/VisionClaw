@@ -191,8 +191,12 @@ class GeminiSessionViewModel : ViewModel() {
         _uiState.value = GeminiUiState()
     }
 
+    fun setCameraEnabled(enabled: Boolean) {
+        geminiService.setCameraEnabled(enabled)
+    }
+
     fun sendVideoFrameIfThrottled(bitmap: Bitmap) {
-        if (!SettingsManager.videoStreamingEnabled) return
+        if (!geminiService.isCameraEnabled || !SettingsManager.videoStreamingEnabled) return
         if (!_uiState.value.isGeminiActive) return
         if (_uiState.value.connectionState != GeminiConnectionState.Ready) return
         val now = System.currentTimeMillis()

@@ -24,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -63,6 +66,7 @@ fun StreamScreen(
     val webrtcUiState by webrtcViewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    var cameraEnabled by rememberSaveable { mutableStateOf(true) }
 
     // Wire Gemini VM to Stream VM for frame forwarding
     LaunchedEffect(geminiViewModel) {
@@ -74,24 +78,23 @@ fun StreamScreen(
         streamViewModel.webrtcViewModel = webrtcViewModel
     }
 
-    // Start stream or phone camera
-    LaunchedEffect(isPhoneMode) {
-        if (isPhoneMode) {
-            geminiViewModel.streamingMode = StreamingMode.PHONE
-            streamViewModel.startPhoneCamera(lifecycleOwner)
-        } else {
-            geminiViewModel.streamingMode = StreamingMode.GLASSES
-            streamViewModel.startStream()
+    DisposableEffect(isPhoneMode, cameraEnabled, lifecycleOwner) {
+        geminiViewModel.streamingMode = if (isPhoneMode) StreamingMode.PHONE else StreamingMode.GLASSES
+        geminiViewModel.setCameraEnabled(cameraEnabled)
+        if (cameraEnabled) {
+            if (isPhoneMode) streamViewModel.startPhoneCamera(lifecycleOwner)
+            else streamViewModel.startStream()
         }
+        onDispose { streamViewModel.stopStream() }
     }
 
     // Clean up on exit
     DisposableEffect(Unit) {
         onDispose {
-            if (geminiUiState.isGeminiActive) {
+            if (geminiViewModel.uiState.value.isGeminiActive) {
                 geminiViewModel.stopSession()
             }
-            if (webrtcUiState.isActive) {
+            if (webrtcViewModel.uiState.value.isActive) {
                 webrtcViewModel.stopSession()
             }
         }
@@ -113,7 +116,7 @@ fun StreamScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         // Video feed
-        streamUiState.videoFrame?.let { videoFrame ->
+        streamUiState.videoFrame?.takeIf { cameraEnabled }?.let { videoFrame ->
             Image(
                 bitmap = videoFrame.asImageBitmap(),
                 contentDescription = stringResource(R.string.live_stream),
@@ -122,7 +125,7 @@ fun StreamScreen(
             )
         }
 
-        if (streamUiState.streamSessionState == StreamState.STARTING) {
+        if (cameraEnabled && streamUiState.streamSessionState == StreamState.STARTING) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -153,6 +156,12 @@ fun StreamScreen(
                     wearablesViewModel.navigateToDeviceSelection()
                 },
                 onCapturePhoto = { streamViewModel.capturePhoto() },
+                isCameraEnabled = cameraEnabled,
+                onToggleCamera = {
+                    val enabled = !cameraEnabled
+                    geminiViewModel.setCameraEnabled(enabled)
+                    cameraEnabled = enabled
+                },
                 onToggleAI = {
                     if (geminiUiState.isGeminiActive) {
                         geminiViewModel.stopSession()
