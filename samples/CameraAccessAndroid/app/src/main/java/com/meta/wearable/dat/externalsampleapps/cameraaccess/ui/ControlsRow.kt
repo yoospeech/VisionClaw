@@ -1,14 +1,12 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -17,7 +15,6 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,76 +35,73 @@ fun ControlsRow(
     isLiveActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.navigationBarsPadding().fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Row(
+        modifier = modifier.navigationBarsPadding().fillMaxWidth().height(56.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        SwitchButton(
+            label = "Stop",
+            onClick = onStopStream,
+            isDestructive = true,
+            modifier = Modifier.weight(1f),
+        )
+
+        CaptureButton(
+            onClick = onCapturePhoto,
+            enabled = isCameraEnabled,
+            modifier = Modifier.size(48.dp),
+        )
+
         Button(
             onClick = onToggleCamera,
+            modifier = Modifier.size(48.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isCameraEnabled) AppColor.DeepBlue else AppColor.Red,
             ),
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp),
         ) {
             Icon(
-                imageVector = if (isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                contentDescription = null,
-            )
-            Text(
-                text = stringResource(
+                imageVector = if (isCameraEnabled) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                contentDescription = stringResource(
                     if (isCameraEnabled) R.string.turn_camera_off else R.string.turn_camera_on,
                 ),
-                modifier = Modifier.padding(start = 8.dp),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+
+        // AI toggle button
+        Button(
+            onClick = onToggleAI,
+            modifier = Modifier.size(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isAIActive) AppColor.Green else AppColor.DeepBlue,
+            ),
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp),
         ) {
-            SwitchButton(
-                label = "Stop",
-                onClick = onStopStream,
-                isDestructive = true,
-                modifier = Modifier.weight(1f),
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = if (isAIActive) "Stop AI" else "Start AI",
+                tint = Color.White,
             )
+        }
 
-            if (isCameraEnabled) {
-                CaptureButton(onClick = onCapturePhoto)
-            }
-
-            // AI toggle button
-            Button(
-                onClick = onToggleAI,
-                modifier = Modifier.aspectRatio(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isAIActive) AppColor.Green else AppColor.DeepBlue,
-                ),
-                shape = CircleShape,
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = if (isAIActive) "Stop AI" else "Start AI",
-                    tint = Color.White,
-                )
-            }
-
-            // Live toggle button
-            Button(
-                onClick = onToggleLive,
-                modifier = Modifier.aspectRatio(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isLiveActive) AppColor.Red else AppColor.DeepBlue,
-                ),
-                shape = CircleShape,
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Videocam,
-                    contentDescription = if (isLiveActive) "Stop Live" else "Start Live",
-                    tint = Color.White,
-                )
-            }
+        // Live toggle button
+        Button(
+            onClick = onToggleLive,
+            modifier = Modifier.size(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isLiveActive) AppColor.Red else AppColor.DeepBlue,
+            ),
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Videocam,
+                contentDescription = if (isLiveActive) "Stop Live" else "Start Live",
+                tint = Color.White,
+            )
         }
     }
 }
