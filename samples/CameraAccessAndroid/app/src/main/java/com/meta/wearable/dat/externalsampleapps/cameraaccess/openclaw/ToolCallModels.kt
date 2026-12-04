@@ -105,8 +105,7 @@ object ToolDeclarations {
     const val CONTACT_DIAL = "contact_dial"
     const val FIND_NEARBY_PLACES = "find_nearby_places"
 
-    fun declarationsJSON(includeOpenClaw: Boolean): JSONArray = JSONArray().apply {
-        put(JSONObject().apply {
+    fun nearbyPlaces(): JSONObject = JSONObject().apply {
             put("name", FIND_NEARBY_PLACES)
             put("description", "Search for places near the user's current phone location when asked. The app may ask for location permission.")
             put("parameters", JSONObject()
@@ -119,10 +118,11 @@ object ToolDeclarations {
                         .put("type", "boolean")
                         .put("description", "True only when the user asks for places that are open now.")))
                 .put("required", JSONArray().put("query")))
-        })
-        put(JSONObject()
+        }
+
+    fun contactDial(): JSONObject = JSONObject()
             .put("name", CONTACT_DIAL)
-            .put("description", "Use for an explicit request to call a named contact. Search by name. If multiple options are returned, ask the user which one, then select using the token and choice. When awaiting confirmation, ask if the user wants to open the dialer for that contact and wait for a separate explicit yes before confirm using the latest token. On refusal, cancel. Never infer confirmation from the original request or say a call was placed.")
+            .put("description", "Use for an explicit request to call a named contact. Search by name. If multiple options are returned, ask the user which one, then select using the token and choice. When awaiting confirmation, name the recipient and ask the user to say '전화 걸어' (Korean) or 'place the call' (English), then wait for that separate spoken confirmation before using the latest token. On refusal, cancel. Never infer confirmation from the original request or claim a call connected.")
             .put("parameters", JSONObject()
                 .put("type", "object")
                 .put("properties", JSONObject()
@@ -131,11 +131,9 @@ object ToolDeclarations {
                     .put("name", JSONObject().put("type", "string"))
                     .put("token", JSONObject().put("type", "string"))
                     .put("choice", JSONObject().put("type", "integer")))
-                .put("required", JSONArray().put("action"))))
-        if (includeOpenClaw) put(executeJSON())
-    }
+                .put("required", JSONArray().put("action")))
 
-    private fun executeJSON(): JSONObject {
+    fun execute(): JSONObject {
         return JSONObject().apply {
             put("name", "execute")
             put("description", "Delegate tasks to configured OpenClaw, such as sending messages, updating lists, setting reminders, and controlling connected apps. Use the dedicated tools for Google Search and nearby places.")
@@ -152,4 +150,12 @@ object ToolDeclarations {
             put("behavior", "BLOCKING")
         }
     }
+}
+
+internal class SessionTool(
+    val declaration: JSONObject,
+    val instructions: String = "",
+    val handle: suspend (Map<String, Any?>) -> ToolResult,
+) {
+    val name: String = declaration.getString("name")
 }

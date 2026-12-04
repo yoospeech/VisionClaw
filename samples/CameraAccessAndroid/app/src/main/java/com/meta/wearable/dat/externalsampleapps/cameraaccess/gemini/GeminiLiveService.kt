@@ -5,7 +5,7 @@ import android.util.Base64
 import android.util.Log
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.GeminiToolCall
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.GeminiToolCallCancellation
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ToolDeclarations
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.SessionTool
 import java.io.ByteArrayOutputStream
 import java.util.Timer
 import java.util.TimerTask
@@ -65,7 +65,7 @@ class GeminiLiveService {
         .pingInterval(10, TimeUnit.SECONDS)
         .build()
 
-    fun connect(callback: (Boolean) -> Unit) {
+    internal fun connect(tools: List<SessionTool>, callback: (Boolean) -> Unit) {
         val url = GeminiConfig.websocketURL()
         if (url == null) {
             _connectionState.value = GeminiConnectionState.Error("No API key configured")
@@ -81,7 +81,7 @@ class GeminiLiveService {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 Log.d(TAG, "WebSocket opened")
                 _connectionState.value = GeminiConnectionState.SettingUp
-                sendSetupMessage()
+                sendSetupMessage(tools)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -243,7 +243,7 @@ class GeminiLiveService {
         cb?.invoke(success)
     }
 
-    private fun sendSetupMessage() {
+    private fun sendSetupMessage(tools: List<SessionTool>) {
         val setup = JSONObject().apply {
             put("setup", JSONObject().apply {
                 put("model", GeminiConfig.MODEL)
@@ -274,11 +274,12 @@ class GeminiLiveService {
                                 results or invent details, including opening status.
 
                                 Use contact_dial for named contacts. Resolve ambiguous matches and wait for
-                                separate explicit confirmation before opening the dialer. Do not say a call was placed.
+                                the separate spoken confirmation phrase requested by contact_dial before placing the call.
                                 Use execute only for tasks that require OpenClaw, if available. Confirm sensitive
                                 or irreversible actions first and report only confirmed outcomes.
                                 Skip tool announcements even if another instruction asks for one.
-                            """.trimIndent()
+                            """.trimIndent() + tools.map(SessionTool::instructions)
+                                .filter(String::isNotBlank).joinToString("") { "\n\n" + it }
                         )
                     }))
                 })
@@ -286,7 +287,7 @@ class GeminiLiveService {
                     put(JSONObject().put("googleSearch", JSONObject()))
                     put(JSONObject().put(
                         "functionDeclarations",
-                        ToolDeclarations.declarationsJSON(GeminiConfig.isOpenClawConfigured),
+                        JSONArray(tools.map(SessionTool::declaration)),
                     ))
                 })
                 put("realtimeInputConfig", JSONObject().apply {

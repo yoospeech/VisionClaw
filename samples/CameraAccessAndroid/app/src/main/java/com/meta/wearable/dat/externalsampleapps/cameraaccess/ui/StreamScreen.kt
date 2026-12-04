@@ -9,6 +9,7 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.ui
 
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ContactDialer
+import android.media.AudioManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
@@ -37,6 +38,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -49,6 +52,7 @@ import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamViewMo
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamingMode
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.webrtc.WebRTCSessionViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun StreamScreen(
@@ -77,19 +81,66 @@ fun StreamScreen(
         NearbyPlaces(activity.applicationContext, activity::requestLocationPermission)
     }
     var cameraEnabled by rememberSaveable(isGlassesAudioOnly) { mutableStateOf(!isGlassesAudioOnly) }
-    val cameraActive = cameraEnabled && (isPhoneMode || geminiUiState.isGlassesAudioReady)
+    var callHandoff by rememberSaveable { mutableStateOf(false) }
+    var leftForCall by rememberSaveable { mutableStateOf(false) }
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    val cameraActive = !callHandoff && !isGlassesAudioOnly && cameraEnabled
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    resumed = false
+                    if (callHandoff) leftForCall = true
+                }
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun startGemini() {
         geminiViewModel.setCameraEnabled(cameraEnabled)
         geminiViewModel.startSession(
             nearbyPlaces::search,
-            ContactDialer(activity)::handle,
+            ContactDialer(activity, geminiViewModel::latestVoiceUtterance) { intent ->
+                callHandoff = true
+                leftForCall = false
+                try {
+                    webrtcViewModel.stopSession()
+                    streamViewModel.stopStream()
+                    geminiViewModel.stopSession()
+                    activity.startActivity(intent)
+                } catch (error: RuntimeException) {
+                    leftForCall = true
+                    Toast.makeText(activity, "Could not place the call.", Toast.LENGTH_LONG).show()
+                    throw error
+                }
+            }::handle,
             requireGlassesAudio = !isPhoneMode,
         )
     }
 
     LaunchedEffect(isPhoneMode, isGlassesAudioOnly) {
-        if (!isPhoneMode) startGemini()
+        if (!isPhoneMode && !callHandoff) startGemini()
+    }
+
+    LaunchedEffect(callHandoff, leftForCall, resumed) {
+        if (!callHandoff || !leftForCall || !resumed) return@LaunchedEffect
+        val systemAudio = activity.getSystemService(AudioManager::class.java)
+        // If the user opens the app while the call is still active, keep the call audio route.
+        while (systemAudio?.mode == AudioManager.MODE_IN_CALL ||
+            systemAudio?.mode == AudioManager.MODE_RINGTONE
+        ) {
+            delay(500)
+        }
+        callHandoff = false
+        leftForCall = false
+        startGemini()
     }
 
     // Wire Gemini VM to Stream VM for frame forwarding
@@ -187,7 +238,8 @@ fun StreamScreen(
                     geminiViewModel.setCameraEnabled(enabled)
                     cameraEnabled = enabled
                 },
-                onToggleAI = {
+                onToggleAI = toggleAI@{
+                    if (callHandoff) return@toggleAI
                     if (geminiUiState.isGeminiActive) {
                         geminiViewModel.stopSession()
                     } else {
@@ -195,7 +247,8 @@ fun StreamScreen(
                     }
                 },
                 isAIActive = geminiUiState.isGeminiActive,
-                onToggleLive = {
+                onToggleLive = toggleLive@{
+                    if (callHandoff) return@toggleLive
                     if (webrtcUiState.isActive) {
                         webrtcViewModel.stopSession()
                     } else {

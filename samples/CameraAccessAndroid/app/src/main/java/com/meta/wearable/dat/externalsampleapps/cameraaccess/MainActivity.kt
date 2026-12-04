@@ -12,6 +12,7 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.BLUETOOTH
 import android.Manifest.permission.BLUETOOTH_CONNECT
+import android.Manifest.permission.CALL_PHONE
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.INTERNET
 import android.Manifest.permission.READ_CONTACTS
@@ -62,14 +63,20 @@ class MainActivity : ComponentActivity() {
         permissionContinuation = null
       }
 
-  private var contactsPermissionRequest: CompletableDeferred<Boolean>? = null
-  private val contactsPermissionLauncher = registerForActivityResult(RequestPermission()) { granted ->
-    val request = contactsPermissionRequest
-    contactsPermissionRequest = null
-    request?.complete(granted)
-    if (!granted && !shouldShowRequestPermissionRationale(READ_CONTACTS)) {
+  private data class CallFeaturePermission(
+      val name: String,
+      val explanation: String,
+      val result: CompletableDeferred<Boolean> = CompletableDeferred(),
+  )
+
+  private var callFeaturePermission: CallFeaturePermission? = null
+  private val callFeaturePermissionLauncher = registerForActivityResult(RequestPermission()) { granted ->
+    val request = callFeaturePermission ?: return@registerForActivityResult
+    callFeaturePermission = null
+    request.result.complete(granted)
+    if (!granted && !shouldShowRequestPermissionRationale(request.name)) {
       AlertDialog.Builder(this)
-        .setMessage("To search contacts by voice, enable Contacts in app settings.")
+        .setMessage("To use voice calling, allow the requested permission in app settings.")
         .setPositiveButton("Settings") { _, _ ->
           startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
@@ -78,28 +85,35 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  suspend fun requestContactsPermission(): Boolean {
-    if (checkSelfPermission(READ_CONTACTS) == PERMISSION_GRANTED) return true
-    val request = contactsPermissionRequest ?: CompletableDeferred<Boolean>().also { pending ->
-      contactsPermissionRequest = pending
-      if (shouldShowRequestPermissionRationale(READ_CONTACTS)) {
-        AlertDialog.Builder(this)
-          .setMessage("Contacts access lets VisionClaw find the person you ask to call.")
-          .setPositiveButton(android.R.string.ok) { _, _ -> contactsPermissionLauncher.launch(READ_CONTACTS) }
-          .setNegativeButton(android.R.string.cancel) { _, _ ->
-            contactsPermissionRequest = null
-            pending.complete(false)
-          }
-          .setOnCancelListener {
-            contactsPermissionRequest = null
-            pending.complete(false)
-          }
-          .show()
-      } else {
-        contactsPermissionLauncher.launch(READ_CONTACTS)
-      }
+  suspend fun requestContactsPermission(): Boolean = requestCallFeaturePermission(
+      READ_CONTACTS, "Contacts access lets the app find the person you ask to call.",
+  )
+
+  suspend fun requestDirectCallPermission(): Boolean = requestCallFeaturePermission(
+      CALL_PHONE, "Phone permission lets the app place a call after you confirm by voice.",
+  )
+
+  private suspend fun requestCallFeaturePermission(name: String, explanation: String): Boolean {
+    if (checkSelfPermission(name) == PERMISSION_GRANTED) return true
+    val existing = callFeaturePermission
+    if (existing != null) return existing.name == name && existing.result.await()
+    val request = CallFeaturePermission(name, explanation)
+    callFeaturePermission = request
+    fun decline() {
+      callFeaturePermission = null
+      request.result.complete(false)
     }
-    return request.await()
+    if (shouldShowRequestPermissionRationale(name)) {
+      AlertDialog.Builder(this)
+        .setMessage(request.explanation)
+        .setPositiveButton(android.R.string.ok) { _, _ -> callFeaturePermissionLauncher.launch(name) }
+        .setNegativeButton(android.R.string.cancel) { _, _ -> decline() }
+        .setOnCancelListener { decline() }
+        .show()
+    } else {
+      callFeaturePermissionLauncher.launch(name)
+    }
+    return request.result.await()
   }
 
   private var locationPermissionRequest: CompletableDeferred<Boolean>? = null
@@ -145,14 +159,12 @@ class MainActivity : ComponentActivity() {
       // Initialize the DAT SDK once the permissions are granted
       try {
         Wearables.initialize(this).getOrThrow()
+        viewModel.startMonitoring()
       } catch (error: RuntimeException) {
         Log.e("MainActivity", "Unable to initialize the glasses SDK", error)
         viewModel.setRecentError("Couldn't start glasses support. Check Bluetooth permissions or use the phone camera.")
         return@checkPermissions
       }
-
-      // Start observing Wearables state after SDK is initialized
-      viewModel.startMonitoring()
     }
 
     setContent {

@@ -64,7 +64,7 @@ class StreamViewModel(
     private val INITIAL_STATE = StreamUiState()
   }
 
-  private val deviceSelector: DeviceSelector = wearablesViewModel.deviceSelector
+  private val deviceSelector: DeviceSelector by lazy { wearablesViewModel.deviceSelector }
   private var deviceSession: DeviceSession? = null
   private var streamSession: Stream? = null
 

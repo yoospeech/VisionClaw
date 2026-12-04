@@ -8,12 +8,18 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-class ToolCallRouter(
+internal class ToolCallRouter(
     private val bridge: OpenClawBridge,
     private val scope: CoroutineScope,
-    private val findNearbyPlaces: suspend (String, Boolean) -> ToolResult,
-    private val contactDial: suspend (Map<String, Any?>) -> ToolResult,
+    tools: List<SessionTool>,
+    private val isToolAllowed: (String) -> Boolean,
 ) {
+    private val handlers = tools.associateBy(SessionTool::name)
+
+    init {
+        require(handlers.size == tools.size) { "Duplicate session tool name" }
+    }
+
     private var closed = false
     private val inFlightJobs = mutableMapOf<String, Job>()
 
@@ -28,17 +34,10 @@ class ToolCallRouter(
             if (closed || inFlightJobs.containsKey(callId)) return@launch
             val job = launch(start = CoroutineStart.LAZY) {
                 try {
-                    val result = when (callName) {
-                        ToolDeclarations.FIND_NEARBY_PLACES -> findNearbyPlaces(
-                            call.args["query"] as? String ?: "",
-                            call.args["openNow"] == true,
-                        )
-                        ToolDeclarations.CONTACT_DIAL -> contactDial(call.args)
-                        "execute" -> bridge.delegateTask(
-                            task = call.args["task"]?.toString() ?: call.args.toString(),
-                            toolName = callName,
-                        )
-                        else -> ToolResult.Failure("Unknown tool.")
+                    val result = if (isToolAllowed(callName)) {
+                        handlers[callName]?.handle?.invoke(call.args) ?: ToolResult.Failure("Unknown tool.")
+                    } else {
+                        ToolResult.Failure("Interpretation is active. Translate the utterance without using other tools.")
                     }
                     if (isActive) sendResponse(buildToolResponse(callId, callName, result))
                 } finally {

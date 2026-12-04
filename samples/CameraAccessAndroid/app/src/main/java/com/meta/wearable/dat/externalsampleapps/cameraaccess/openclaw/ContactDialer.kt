@@ -1,8 +1,11 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw
 
+import android.Manifest.permission.CALL_PHONE
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
+import androidx.lifecycle.Lifecycle
 import android.os.SystemClock
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.MainActivity
@@ -12,12 +15,18 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class ContactDialer(private val activity: MainActivity) {
+class ContactDialer(
+    private val activity: MainActivity,
+    private val latestSpeech: () -> VoiceUtterance,
+    private val placeCall: (Intent) -> Unit,
+) {
+    data class VoiceUtterance(val id: Long = 0, val text: String = "")
     private data class Candidate(val name: String, val number: String, val label: String)
     private data class Pending(
         val token: String,
         val expiresAt: Long,
         val candidates: List<Candidate>,
+        val confirmationAfterUtterance: Long,
     )
 
     private var pending: Pending? = null
@@ -68,9 +77,13 @@ class ContactDialer(private val activity: MainActivity) {
         return stage(candidates)
     }
 
-    private fun stage(candidates: List<Candidate>): ToolResult {
+    private suspend fun stage(candidates: List<Candidate>): ToolResult {
+        pending = null
+        if (candidates.size == 1 && !activity.requestDirectCallPermission()) {
+            return ToolResult.Failure("Phone permission is needed for direct calling.")
+        }
         val token = UUID.randomUUID().toString()
-        pending = Pending(token, SystemClock.elapsedRealtime() + 60_000, candidates)
+        pending = Pending(token, SystemClock.elapsedRealtime() + 60_000, candidates, latestSpeech().id)
         val options = JSONArray()
         candidates.forEachIndexed { index, candidate ->
             options.put(JSONObject()
@@ -86,7 +99,7 @@ class ContactDialer(private val activity: MainActivity) {
             .toString())
     }
 
-    private fun select(token: Any?, choice: Int?): ToolResult {
+    private suspend fun select(token: Any?, choice: Int?): ToolResult {
         val request = activeRequest(token)
             ?: return ToolResult.Failure("Phone request expired. Search again.")
         val candidate = choice?.takeIf { it in 1..request.candidates.size }
@@ -100,16 +113,32 @@ class ContactDialer(private val activity: MainActivity) {
             ?: return ToolResult.Failure("Phone request expired. Search again.")
         val candidate = request.candidates.singleOrNull()
             ?: return ToolResult.Failure("Select a contact first.")
+        val reply = latestSpeech()
+        val phrase = reply.text.lowercase().filter(Char::isLetterOrDigit)
+        if (reply.id <= request.confirmationAfterUtterance || phrase !in confirmationPhrases) {
+            return ToolResult.Failure("Ask the user to say exactly ‘전화 걸어’ or ‘place the call’ to confirm.")
+        }
         pending = null
+        if (activity.checkSelfPermission(CALL_PHONE) != PERMISSION_GRANTED) {
+            return ToolResult.Failure("Phone permission is unavailable.")
+        }
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            return ToolResult.Failure("Open the app and submit a new call request.")
+        }
         return try {
-            activity.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", candidate.number, null)))
-            ToolResult.Success("Phone dialer opened. The user can press Call.")
+            placeCall(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", candidate.number, null)))
+            ToolResult.Success("Call handed to Android.")
         } catch (_: ActivityNotFoundException) {
             ToolResult.Failure("No phone app is available.")
         } catch (_: SecurityException) {
             ToolResult.Failure("Android did not allow the phone app to open.")
         }
     }
+
+    private val confirmationPhrases = setOf(
+        "전화걸어", "전화걸어줘", "응전화걸어", "네전화걸어",
+        "placethecall", "yesplacethecall",
+    )
 
     private fun activeRequest(token: Any?): Pending? = pending?.takeIf {
         it.token == token && SystemClock.elapsedRealtime() < it.expiresAt
