@@ -102,6 +102,7 @@ sealed class OpenClawConnectionState {
 // Tool Declarations (for Gemini setup message)
 
 object ToolDeclarations {
+    const val CONTACT_DIAL = "contact_dial"
     const val FIND_NEARBY_PLACES = "find_nearby_places"
 
     fun declarationsJSON(includeOpenClaw: Boolean): JSONArray = JSONArray().apply {
@@ -119,6 +120,18 @@ object ToolDeclarations {
                         .put("description", "True only when the user asks for places that are open now.")))
                 .put("required", JSONArray().put("query")))
         })
+        put(JSONObject()
+            .put("name", CONTACT_DIAL)
+            .put("description", "Use for an explicit request to call a named contact. Search by name. If multiple options are returned, ask the user which one, then select using the token and choice. When awaiting confirmation, ask if the user wants to open the dialer for that contact and wait for a separate explicit yes before confirm using the latest token. On refusal, cancel. Never infer confirmation from the original request or say a call was placed.")
+            .put("parameters", JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject()
+                    .put("action", JSONObject().put("type", "string")
+                        .put("enum", JSONArray(listOf("search", "select", "confirm", "cancel"))))
+                    .put("name", JSONObject().put("type", "string"))
+                    .put("token", JSONObject().put("type", "string"))
+                    .put("choice", JSONObject().put("type", "integer")))
+                .put("required", JSONArray().put("action"))))
         if (includeOpenClaw) put(executeJSON())
     }
 

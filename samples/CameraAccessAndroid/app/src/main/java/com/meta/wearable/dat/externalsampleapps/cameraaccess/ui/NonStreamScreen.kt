@@ -37,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,9 +76,9 @@ fun NonStreamScreen(
   val activity = LocalActivity.current
   val context = LocalContext.current
 
-  MaterialTheme(colorScheme = darkColorScheme()) {
+  OverlapTheme(darkTheme = true) {
     Box(
-        modifier = modifier.fillMaxSize().background(Color.Black).padding(all = 24.dp),
+        modifier = modifier.fillMaxSize().background(AppColor.DarkBackdrop).padding(all = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
       // Top bar: settings + disconnect
@@ -136,10 +134,10 @@ fun NonStreamScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
-            painter = painterResource(id = R.drawable.camera_access_icon),
-            contentDescription = stringResource(R.string.camera_access_icon_description),
-            tint = Color.White,
-            modifier = Modifier.size(80.dp * LocalDensity.current.density),
+            painter = painterResource(id = R.drawable.ixi_overlap_logo),
+            contentDescription = stringResource(R.string.app_name),
+            tint = Color.Unspecified,
+            modifier = Modifier.size(104.dp),
         )
         Text(
             text = stringResource(R.string.non_stream_screen_title),
@@ -182,8 +180,14 @@ fun NonStreamScreen(
 
         // Start Streaming Button (glasses)
         SwitchButton(
-            label = stringResource(R.string.stream_button_title),
+            label = "Glasses · Video + Audio",
             onClick = { viewModel.navigateToStreaming(onRequestWearablesPermission) },
+            enabled = uiState.hasActiveDevice,
+        )
+
+        SwitchButton(
+            label = "Glasses · Audio Only",
+            onClick = viewModel::navigateToGlassesAudio,
             enabled = uiState.hasActiveDevice,
         )
 

@@ -27,6 +27,7 @@ data class WearablesUiState(
     val isGettingStartedSheetVisible: Boolean = false,
     val hasActiveDevice: Boolean = false,
     val isPhoneMode: Boolean = false,
+    val isGlassesAudioOnly: Boolean = false,
     val isSettingsVisible: Boolean = false,
 ) {
   val isRegistered: Boolean = registrationState == RegistrationState.REGISTERED || hasMockDevices

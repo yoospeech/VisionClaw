@@ -1,20 +1,54 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.gemini
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager as AndroidAudioManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.util.Log
-import java.io.ByteArrayOutputStream
+import android.media.audiofx.AcousticEchoCanceler
 
-class AudioManager {
+class AudioManager(context: Context) {
     companion object {
         private const val TAG = "AudioManager"
-        private const val MIN_SEND_BYTES = 3200 // 100ms at 16kHz mono Int16 = 1600 frames * 2 bytes
+        private const val FRAME_MS = 20
+        private const val START_FRAMES = 3
+        private const val END_FRAMES = 25
+        private const val PREROLL_FRAMES = 6
+        private const val SPEECH_RMS = 650
     }
 
+    private val systemAudio = checkNotNull(context.getSystemService(AndroidAudioManager::class.java))
+    private var previousAudioMode: Int? = null
+    private var glassesOutputId: Int? = null
+
+    fun requestGlassesRoute() {
+        val device = systemAudio.availableCommunicationDevices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO &&
+                it.productName.toString().let { name ->
+                    name.contains("Ray-Ban", ignoreCase = true) ||
+                        name.contains("Ray Ban", ignoreCase = true) ||
+                        name.contains("RayBan", ignoreCase = true) ||
+                        name.contains("Meta", ignoreCase = true)
+                }
+        } ?: error("Connect your Ray-Ban Meta glasses and enable Phone calls in Bluetooth settings.")
+        previousAudioMode = systemAudio.mode
+        systemAudio.mode = AndroidAudioManager.MODE_IN_COMMUNICATION
+        check(systemAudio.setCommunicationDevice(device)) { "Android could not select the glasses for calls." }
+        glassesOutputId = device.id
+    }
+
+    fun hasGlassesRoute(): Boolean =
+        audioRecord?.routedDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO &&
+            audioTrack?.routedDevice?.let { output ->
+                output.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && output.id == glassesOutputId
+            } == true
+
+    var canStartSpeech: () -> Boolean = { true }
     var onAudioCaptured: ((ByteArray) -> Unit)? = null
 
     private var audioRecord: AudioRecord? = null
@@ -22,8 +56,13 @@ class AudioManager {
     private var captureThread: Thread? = null
     @Volatile
     private var isCapturing = false
-    private val accumulatedData = ByteArrayOutputStream()
-    private val accumulateLock = Any()
+    var onSpeechStarted: (() -> Unit)? = null
+    var onSpeechEnded: (() -> Unit)? = null
+
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private val playbackLock = Any()
+    private var playbackGeneration = 0
+    private var userSpeaking = false
 
     @SuppressLint("MissingPermission")
     fun startCapture() {
@@ -67,74 +106,125 @@ class AudioManager {
             )
             .build()
 
-        audioRecord?.startRecording()
+        val recorder = checkNotNull(audioRecord)
+        echoCanceler = try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(recorder.audioSessionId)?.also {
+                    if (!it.enabled && it.hasControl()) it.enabled = true
+                }
+            } else null
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Unable to enable echo cancellation", error)
+            null
+        }
+        Log.d(TAG, "Echo cancellation enabled: ${echoCanceler?.enabled == true}")
+        recorder.startRecording()
         audioTrack?.play()
         isCapturing = true
 
-        synchronized(accumulateLock) {
-            accumulatedData.reset()
-        }
-
-        captureThread = Thread({
-            val buffer = ByteArray(bufferSize)
-            var tapCount = 0
-            while (isCapturing) {
-                val read = audioRecord?.read(buffer, 0, buffer.size) ?: break
-                if (read > 0) {
-                    tapCount++
-                    synchronized(accumulateLock) {
-                        accumulatedData.write(buffer, 0, read)
-                        if (accumulatedData.size() >= MIN_SEND_BYTES) {
-                            val chunk = accumulatedData.toByteArray()
-                            accumulatedData.reset()
-                            if (tapCount <= 3) {
-                                Log.d(TAG, "Sending chunk: ${chunk.size} bytes (~${chunk.size / 32}ms)")
-                            }
-                            onAudioCaptured?.invoke(chunk)
-                        }
-                    }
-                }
-            }
-        }, "audio-capture").also { it.start() }
-
+        captureThread = Thread({ captureSpeech(recorder) }, "audio-capture").also { it.start() }
         Log.d(TAG, "Audio capture started (16kHz mono PCM16)")
     }
 
-    fun playAudio(data: ByteArray) {
-        if (!isCapturing || data.isEmpty()) return
-        audioTrack?.write(data, 0, data.size)
+    private fun captureSpeech(recorder: AudioRecord) {
+        val frame = ByteArray(GeminiConfig.INPUT_AUDIO_SAMPLE_RATE * FRAME_MS / 1000 * 2)
+        val preroll = ArrayDeque<ByteArray>(PREROLL_FRAMES)
+        var speechFrames = 0
+        var silenceFrames = 0
+        var active = false
+        while (isCapturing) {
+            val read = recorder.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
+            if (read <= 0 || !isCapturing) break
+            if (!active && !canStartSpeech()) {
+                preroll.clear()
+                speechFrames = 0
+                continue
+            }
+            val voiced = hasSpeechEnergy(frame, read)
+            val chunk = frame.copyOf(read)
+            if (!active) {
+                if (preroll.size == PREROLL_FRAMES) preroll.removeFirst()
+                preroll.addLast(chunk)
+                speechFrames = if (voiced) speechFrames + 1 else 0
+                if (speechFrames < START_FRAMES) continue
+                active = true
+                silenceFrames = 0
+                synchronized(playbackLock) {
+                    userSpeaking = true
+                    stopPlayback()
+                }
+                onSpeechStarted?.invoke()
+                while (preroll.isNotEmpty()) onAudioCaptured?.invoke(preroll.removeFirst())
+            } else {
+                onAudioCaptured?.invoke(chunk)
+                silenceFrames = if (voiced) 0 else silenceFrames + 1
+                if (silenceFrames < END_FRAMES) continue
+                active = false
+                speechFrames = 0
+                synchronized(playbackLock) { userSpeaking = false }
+                onSpeechEnded?.invoke()
+            }
+        }
     }
 
-    fun stopPlayback() {
+    private fun hasSpeechEnergy(frame: ByteArray, count: Int): Boolean {
+        val samples = count / 2
+        if (samples == 0) return false
+        var energy = 0L
+        for (index in 0 until samples * 2 step 2) {
+            val sample = (frame[index + 1].toInt() shl 8) or (frame[index].toInt() and 0xff)
+            energy += sample.toLong() * sample
+        }
+        return energy >= samples.toLong() * SPEECH_RMS * SPEECH_RMS
+    }
+
+    fun playAudio(data: ByteArray) {
+        val generation = synchronized(playbackLock) { playbackGeneration }
+        var offset = 0
+        while (offset < data.size) {
+            val written = synchronized(playbackLock) {
+                if (!isCapturing || userSpeaking || generation != playbackGeneration) return
+                audioTrack?.write(data, offset, data.size - offset, AudioTrack.WRITE_NON_BLOCKING) ?: return
+            }
+            if (written < 0) return
+            if (written == 0) {
+                Thread.sleep(4)
+            } else {
+                offset += written
+            }
+        }
+    }
+
+    fun stopPlayback() = synchronized(playbackLock) {
+        playbackGeneration++
         audioTrack?.pause()
         audioTrack?.flush()
-        audioTrack?.play()
+        if (isCapturing) audioTrack?.play()
     }
 
     fun stopCapture() {
-        if (!isCapturing) return
-        isCapturing = false
-
-        captureThread?.join(1000)
-        captureThread = null
-
-        // Flush remaining accumulated audio
-        synchronized(accumulateLock) {
-            if (accumulatedData.size() > 0) {
-                val chunk = accumulatedData.toByteArray()
-                accumulatedData.reset()
-                onAudioCaptured?.invoke(chunk)
-            }
+        val wasCapturing = isCapturing
+        synchronized(playbackLock) {
+            isCapturing = false
+            userSpeaking = false
+            stopPlayback()
+            audioTrack?.release()
+            audioTrack = null
         }
 
-        audioRecord?.stop()
+        if (wasCapturing) audioRecord?.stop()
+        if (captureThread != Thread.currentThread()) captureThread?.join(1000)
+        captureThread = null
+        echoCanceler?.release()
+        echoCanceler = null
         audioRecord?.release()
         audioRecord = null
-
-        audioTrack?.stop()
-        audioTrack?.release()
-        audioTrack = null
-
+        previousAudioMode?.let { mode ->
+            systemAudio.clearCommunicationDevice()
+            systemAudio.mode = mode
+        }
+        previousAudioMode = null
+        glassesOutputId = null
         Log.d(TAG, "Audio capture stopped")
     }
 }

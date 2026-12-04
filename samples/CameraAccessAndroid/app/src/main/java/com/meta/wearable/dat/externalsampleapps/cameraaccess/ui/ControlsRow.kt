@@ -34,6 +34,7 @@ fun ControlsRow(
     onToggleLive: () -> Unit,
     isLiveActive: Boolean,
     modifier: Modifier = Modifier,
+    showVideoControls: Boolean = true,
 ) {
     Row(
         modifier = modifier.navigationBarsPadding().fillMaxWidth().height(56.dp),
@@ -47,27 +48,29 @@ fun ControlsRow(
             modifier = Modifier.weight(1f),
         )
 
-        CaptureButton(
-            onClick = onCapturePhoto,
-            enabled = isCameraEnabled,
-            modifier = Modifier.size(48.dp),
-        )
-
-        Button(
-            onClick = onToggleCamera,
-            modifier = Modifier.size(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isCameraEnabled) AppColor.DeepBlue else AppColor.Red,
-            ),
-            shape = CircleShape,
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Icon(
-                imageVector = if (isCameraEnabled) Icons.Default.VideocamOff else Icons.Default.Videocam,
-                contentDescription = stringResource(
-                    if (isCameraEnabled) R.string.turn_camera_off else R.string.turn_camera_on,
-                ),
+        if (showVideoControls) {
+            CaptureButton(
+                onClick = onCapturePhoto,
+                enabled = isCameraEnabled,
+                modifier = Modifier.size(48.dp),
             )
+
+            Button(
+                onClick = onToggleCamera,
+                modifier = Modifier.size(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isCameraEnabled) AppColor.BrandPurple else AppColor.Red,
+                ),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Icon(
+                    imageVector = if (isCameraEnabled) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                    contentDescription = stringResource(
+                        if (isCameraEnabled) R.string.turn_camera_off else R.string.turn_camera_on,
+                    ),
+                )
+            }
         }
 
         // AI toggle button
@@ -75,7 +78,7 @@ fun ControlsRow(
             onClick = onToggleAI,
             modifier = Modifier.size(48.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isAIActive) AppColor.Green else AppColor.DeepBlue,
+                containerColor = if (isAIActive) AppColor.BrandPink else AppColor.BrandPurple,
             ),
             shape = CircleShape,
             contentPadding = PaddingValues(0.dp),
@@ -87,21 +90,25 @@ fun ControlsRow(
             )
         }
 
-        // Live toggle button
-        Button(
-            onClick = onToggleLive,
-            modifier = Modifier.size(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isLiveActive) AppColor.Red else AppColor.DeepBlue,
-            ),
-            shape = CircleShape,
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Videocam,
-                contentDescription = if (isLiveActive) "Stop Live" else "Start Live",
-                tint = Color.White,
-            )
+        if (showVideoControls) {
+            // Live toggle button
+            Button(
+                onClick = onToggleLive,
+                modifier = Modifier.size(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isLiveActive) AppColor.Red else AppColor.BrandPurple,
+                ),
+                shape = CircleShape,
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Videocam,
+                    contentDescription = if (isLiveActive) "Stop Live" else "Start Live",
+                    tint = Color.White,
+                )
+            }
         }
+
+
     }
 }

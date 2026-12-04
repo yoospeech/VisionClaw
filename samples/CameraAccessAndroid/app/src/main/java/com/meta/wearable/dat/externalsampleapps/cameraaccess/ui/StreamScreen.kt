@@ -8,10 +8,12 @@
 
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.ui
 
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ContactDialer
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -52,6 +54,7 @@ import com.meta.wearable.dat.externalsampleapps.cameraaccess.webrtc.WebRTCSessio
 fun StreamScreen(
     wearablesViewModel: WearablesViewModel,
     isPhoneMode: Boolean = false,
+    isGlassesAudioOnly: Boolean = false,
     modifier: Modifier = Modifier,
     streamViewModel: StreamViewModel =
         viewModel(
@@ -73,7 +76,21 @@ fun StreamScreen(
     val nearbyPlaces = remember(activity) {
         NearbyPlaces(activity.applicationContext, activity::requestLocationPermission)
     }
-    var cameraEnabled by rememberSaveable { mutableStateOf(true) }
+    var cameraEnabled by rememberSaveable(isGlassesAudioOnly) { mutableStateOf(!isGlassesAudioOnly) }
+    val cameraActive = cameraEnabled && (isPhoneMode || geminiUiState.isGlassesAudioReady)
+
+    fun startGemini() {
+        geminiViewModel.setCameraEnabled(cameraEnabled)
+        geminiViewModel.startSession(
+            nearbyPlaces::search,
+            ContactDialer(activity)::handle,
+            requireGlassesAudio = !isPhoneMode,
+        )
+    }
+
+    LaunchedEffect(isPhoneMode, isGlassesAudioOnly) {
+        if (!isPhoneMode) startGemini()
+    }
 
     // Wire Gemini VM to Stream VM for frame forwarding
     LaunchedEffect(geminiViewModel) {
@@ -85,10 +102,10 @@ fun StreamScreen(
         streamViewModel.webrtcViewModel = webrtcViewModel
     }
 
-    DisposableEffect(isPhoneMode, cameraEnabled, lifecycleOwner) {
+    DisposableEffect(isPhoneMode, cameraActive, lifecycleOwner) {
         geminiViewModel.streamingMode = if (isPhoneMode) StreamingMode.PHONE else StreamingMode.GLASSES
         geminiViewModel.setCameraEnabled(cameraEnabled)
-        if (cameraEnabled) {
+        if (cameraActive) {
             if (isPhoneMode) streamViewModel.startPhoneCamera(lifecycleOwner)
             else streamViewModel.startStream()
         }
@@ -121,9 +138,9 @@ fun StreamScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(AppColor.DarkBackdrop)) {
         // Video feed
-        streamUiState.videoFrame?.takeIf { cameraEnabled }?.let { videoFrame ->
+        streamUiState.videoFrame?.takeIf { cameraActive }?.let { videoFrame ->
             Image(
                 bitmap = videoFrame.asImageBitmap(),
                 contentDescription = stringResource(R.string.live_stream),
@@ -132,7 +149,7 @@ fun StreamScreen(
             )
         }
 
-        if (cameraEnabled && streamUiState.streamSessionState == StreamState.STARTING) {
+        if (cameraActive && streamUiState.streamSessionState == StreamState.STARTING) {
             CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -163,7 +180,8 @@ fun StreamScreen(
                     wearablesViewModel.navigateToDeviceSelection()
                 },
                 onCapturePhoto = { streamViewModel.capturePhoto() },
-                isCameraEnabled = cameraEnabled,
+                isCameraEnabled = cameraActive,
+                showVideoControls = !isGlassesAudioOnly,
                 onToggleCamera = {
                     val enabled = !cameraEnabled
                     geminiViewModel.setCameraEnabled(enabled)
@@ -173,7 +191,7 @@ fun StreamScreen(
                     if (geminiUiState.isGeminiActive) {
                         geminiViewModel.stopSession()
                     } else {
-                        geminiViewModel.startSession(nearbyPlaces::search)
+                        startGemini()
                     }
                 },
                 isAIActive = geminiUiState.isGeminiActive,

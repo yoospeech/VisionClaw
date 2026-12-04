@@ -12,6 +12,7 @@ class ToolCallRouter(
     private val bridge: OpenClawBridge,
     private val scope: CoroutineScope,
     private val findNearbyPlaces: suspend (String, Boolean) -> ToolResult,
+    private val contactDial: suspend (Map<String, Any?>) -> ToolResult,
 ) {
     private var closed = false
     private val inFlightJobs = mutableMapOf<String, Job>()
@@ -32,6 +33,7 @@ class ToolCallRouter(
                             call.args["query"] as? String ?: "",
                             call.args["openNow"] == true,
                         )
+                        ToolDeclarations.CONTACT_DIAL -> contactDial(call.args)
                         "execute" -> bridge.delegateTask(
                             task = call.args["task"]?.toString() ?: call.args.toString(),
                             toolName = callName,

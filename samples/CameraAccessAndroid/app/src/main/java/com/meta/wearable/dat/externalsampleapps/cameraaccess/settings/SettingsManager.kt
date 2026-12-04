@@ -2,7 +2,6 @@ package com.meta.wearable.dat.externalsampleapps.cameraaccess.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.Secrets
 
 object SettingsManager {
     private const val PREFS_NAME = "visionclaw_settings"
@@ -14,38 +13,31 @@ object SettingsManager {
     }
 
     var geminiAPIKey: String
-        get() = prefs.getString("geminiAPIKey", null) ?: Secrets.geminiAPIKey
+        get() = prefs.getString("geminiAPIKey", "").orEmpty()
         set(value) = prefs.edit().putString("geminiAPIKey", value).apply()
-
-    var placesApiKey: String
-        get() = prefs.getString("placesApiKey", "").orEmpty()
-        set(value) = prefs.edit().putString("placesApiKey", value).apply()
 
     var geminiSystemPrompt: String
         get() = prefs.getString("geminiSystemPrompt", null) ?: DEFAULT_SYSTEM_PROMPT
         set(value) = prefs.edit().putString("geminiSystemPrompt", value).apply()
 
     var openClawHost: String
-        get() = prefs.getString("openClawHost", null) ?: Secrets.openClawHost
+        get() = prefs.getString("openClawHost", "").orEmpty()
         set(value) = prefs.edit().putString("openClawHost", value).apply()
 
     var openClawPort: Int
-        get() {
-            val stored = prefs.getInt("openClawPort", 0)
-            return if (stored != 0) stored else Secrets.openClawPort
-        }
+        get() = prefs.getInt("openClawPort", 18789)
         set(value) = prefs.edit().putInt("openClawPort", value).apply()
 
     var openClawHookToken: String
-        get() = prefs.getString("openClawHookToken", null) ?: Secrets.openClawHookToken
+        get() = prefs.getString("openClawHookToken", "").orEmpty()
         set(value) = prefs.edit().putString("openClawHookToken", value).apply()
 
     var openClawGatewayToken: String
-        get() = prefs.getString("openClawGatewayToken", null) ?: Secrets.openClawGatewayToken
+        get() = prefs.getString("openClawGatewayToken", "").orEmpty()
         set(value) = prefs.edit().putString("openClawGatewayToken", value).apply()
 
     var webrtcSignalingURL: String
-        get() = prefs.getString("webrtcSignalingURL", null) ?: Secrets.webrtcSignalingURL
+        get() = prefs.getString("webrtcSignalingURL", "").orEmpty()
         set(value) = prefs.edit().putString("webrtcSignalingURL", value).apply()
 
     var videoStreamingEnabled: Boolean
@@ -60,7 +52,9 @@ object SettingsManager {
         prefs.edit().clear().apply()
     }
 
-    const val DEFAULT_SYSTEM_PROMPT = """You are an AI assistant for someone wearing Meta Ray-Ban smart glasses. You can see through their camera and have a voice conversation. Keep responses concise and natural.
+    const val DEFAULT_SYSTEM_PROMPT = """You are an AI assistant for someone wearing Meta Ray-Ban smart glasses. You can see through their camera and have a voice conversation. Keep responses concise and natural. Answer directly in one or two short sentences by default. Give more detail only when the user asks or when it is necessary to answer accurately. Avoid repeating information the user already heard.
+
+If the user starts speaking while you are replying, stop speaking immediately, even mid-sentence. Listen to the new input before responding.
 
 CRITICAL: You have NO memory, NO storage, and NO ability to take actions on your own. Use the available tools for search and actions. Do not claim a search or action succeeded without a tool result.
 

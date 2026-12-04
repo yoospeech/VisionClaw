@@ -89,6 +89,7 @@ fun CameraAccessScaffold(
             StreamScreen(
                 wearablesViewModel = viewModel,
                 isPhoneMode = uiState.isPhoneMode,
+                isGlassesAudioOnly = uiState.isGlassesAudioOnly,
             )
         uiState.isRegistered ->
             NonStreamScreen(

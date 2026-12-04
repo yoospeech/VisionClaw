@@ -1,8 +1,9 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.gemini
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.util.Log
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.OpenClawBridge
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.OpenClawEventClient
@@ -19,9 +20,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class GeminiUiState(
     val isGeminiActive: Boolean = false,
+    val isGlassesAudioReady: Boolean = false,
     val connectionState: GeminiConnectionState = GeminiConnectionState.Disconnected,
     val isModelSpeaking: Boolean = false,
     val errorMessage: String? = null,
@@ -31,7 +34,7 @@ data class GeminiUiState(
     val openClawConnectionState: OpenClawConnectionState = OpenClawConnectionState.NotConfigured,
 )
 
-class GeminiSessionViewModel : ViewModel() {
+class GeminiSessionViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val TAG = "GeminiSessionVM"
     }
@@ -42,14 +45,20 @@ class GeminiSessionViewModel : ViewModel() {
     private val geminiService = GeminiLiveService()
     private val openClawBridge = OpenClawBridge()
     private var toolCallRouter: ToolCallRouter? = null
-    private val audioManager = AudioManager()
+    private val audioManager = AudioManager(application)
     private val eventClient = OpenClawEventClient()
     private var lastVideoFrameTime: Long = 0
     private var stateObservationJob: Job? = null
+    private var sessionJob: Job? = null
+    private var captureJob: Job? = null
 
     var streamingMode: StreamingMode = StreamingMode.GLASSES
 
-    fun startSession(findNearbyPlaces: suspend (String, Boolean) -> ToolResult) {
+    fun startSession(
+        findNearbyPlaces: suspend (String, Boolean) -> ToolResult,
+        contactDial: suspend (Map<String, Any?>) -> ToolResult,
+        requireGlassesAudio: Boolean = false,
+    ) {
         if (_uiState.value.isGeminiActive) return
 
         if (!GeminiConfig.isConfigured) {
@@ -62,14 +71,13 @@ class GeminiSessionViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(isGeminiActive = true)
 
         // Wire audio callbacks
-        audioManager.onAudioCaptured = lambda@{ data ->
-            // Phone mode: mute mic while model speaks to prevent echo
-            if (streamingMode == StreamingMode.PHONE && geminiService.isModelSpeaking.value) return@lambda
-            geminiService.sendAudio(data)
-        }
+        audioManager.canStartSpeech = { !requireGlassesAudio || _uiState.value.isGlassesAudioReady }
+        audioManager.onAudioCaptured = geminiService::sendAudio
+        audioManager.onSpeechStarted = geminiService::sendActivityStart
+        audioManager.onSpeechEnded = geminiService::sendActivityEnd
 
         geminiService.onAudioReceived = { data ->
-            audioManager.playAudio(data)
+            if (!requireGlassesAudio || _uiState.value.isGlassesAudioReady) audioManager.playAudio(data)
         }
 
         geminiService.onInterrupted = {
@@ -103,12 +111,12 @@ class GeminiSessionViewModel : ViewModel() {
         }
 
         // Check OpenClaw and start session
-        viewModelScope.launch {
+        sessionJob = viewModelScope.launch {
             openClawBridge.checkConnection()
             openClawBridge.resetSession()
 
             // Wire tool call handling
-            toolCallRouter = ToolCallRouter(openClawBridge, viewModelScope, findNearbyPlaces)
+            toolCallRouter = ToolCallRouter(openClawBridge, viewModelScope, findNearbyPlaces, contactDial)
 
             geminiService.onToolCall = { toolCall ->
                 for (call in toolCall.functionCalls) {
@@ -152,19 +160,38 @@ class GeminiSessionViewModel : ViewModel() {
                     return@connect
                 }
 
-                // Start mic capture
-                try {
-                    audioManager.startCapture()
-                } catch (e: Exception) {
-                    _uiState.value = _uiState.value.copy(
-                        errorMessage = "Mic capture failed: ${e.message}"
-                    )
-                    geminiService.disconnect()
-                    stateObservationJob?.cancel()
-                    _uiState.value = _uiState.value.copy(
-                        isGeminiActive = false,
-                        connectionState = GeminiConnectionState.Disconnected
-                    )
+                captureJob = viewModelScope.launch capture@{
+                    if (!_uiState.value.isGeminiActive) return@capture
+                    try {
+                        if (requireGlassesAudio) audioManager.requestGlassesRoute()
+                        audioManager.startCapture()
+                    } catch (e: Exception) {
+                        stopSession()
+                        _uiState.value = _uiState.value.copy(errorMessage = "Audio setup failed: ${e.message}")
+                        return@capture
+                    }
+                    if (requireGlassesAudio) {
+                        val ready = withTimeoutOrNull(6_000) {
+                            while (!audioManager.hasGlassesRoute()) delay(100)
+                            true
+                        } == true
+                        if (!ready) {
+                            stopSession()
+                            _uiState.value = _uiState.value.copy(
+                                errorMessage = "Glasses call audio was not ready. Check the Bluetooth call connection.",
+                            )
+                            return@capture
+                        }
+                        _uiState.value = _uiState.value.copy(isGlassesAudioReady = true)
+                        while (isActive) {
+                            delay(250)
+                            if (!audioManager.hasGlassesRoute()) {
+                                stopSession()
+                                _uiState.value = _uiState.value.copy(errorMessage = "Glasses call audio disconnected.")
+                                return@capture
+                            }
+                        }
+                    }
                 }
 
                 // Connect to OpenClaw event stream for proactive notifications
@@ -182,6 +209,10 @@ class GeminiSessionViewModel : ViewModel() {
     }
 
     fun stopSession() {
+        sessionJob?.cancel()
+        sessionJob = null
+        captureJob?.cancel()
+        captureJob = null
         eventClient.disconnect()
         toolCallRouter?.cancelAll()
         toolCallRouter = null

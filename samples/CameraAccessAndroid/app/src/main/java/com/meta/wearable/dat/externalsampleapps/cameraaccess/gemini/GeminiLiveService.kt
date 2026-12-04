@@ -143,9 +143,27 @@ class GeminiLiveService {
         resolveConnect(false)
     }
 
+    fun sendActivityStart() = sendActivitySignal("activityStart")
+
+    fun sendActivityEnd() = sendActivitySignal("activityEnd")
+
+    private fun sendActivitySignal(signal: String) {
+        if (_connectionState.value != GeminiConnectionState.Ready) return
+        val socket = webSocket ?: return
+        sendExecutor.execute {
+            if (webSocket === socket) {
+                socket.send(JSONObject()
+                    .put("realtimeInput", JSONObject().put(signal, JSONObject()))
+                    .toString())
+            }
+        }
+    }
+
     fun sendAudio(data: ByteArray) {
         if (_connectionState.value != GeminiConnectionState.Ready) return
+        val socket = webSocket ?: return
         sendExecutor.execute {
+            if (webSocket !== socket) return@execute
             val base64 = Base64.encodeToString(data, Base64.NO_WRAP)
             val json = JSONObject().apply {
                 put("realtimeInput", JSONObject().apply {
@@ -155,7 +173,7 @@ class GeminiLiveService {
                     })
                 })
             }
-            webSocket?.send(json.toString())
+            socket.send(json.toString())
         }
     }
 
@@ -239,15 +257,28 @@ class GeminiLiveService {
                     put("parts", JSONArray().put(JSONObject().apply {
                         put(
                             "text",
-                            GeminiConfig.systemInstruction +
-                                "\nUse built-in Google Search when the user asks to search Google " +
-                                "or needs current information. When the user asks to find a place near them, " +
-                                "use find_nearby_places with the requested place name or category. " +
-                                "If no nearby results are returned, say so. " +
-                                "If location is unavailable, ask for a neighborhood or station name. " +
-                                "Mention opening status only when the result includes it. " +
-                                "Summarize the results aloud in the user's language. " +
-                                "Call execute only when that tool is available and a task needs OpenClaw."
+                            GeminiConfig.systemInstruction + "\n\n" + """
+                                Answer only what the user asked, directly in their language.
+                                Do not repeat the question, announce work, or offer unrelated information.
+                                End once the answer is complete. Do not add unsolicited opinions, suggestions,
+                                offers of help, or optional follow-up questions.
+                                Be brief while giving enough detail to answer accurately.
+                                Ask a short clarifying question only when needed.
+
+                                Use Google Search for explicit searches or current facts.
+                                Before every Google Search, obtain the current phone area with find_nearby_places.
+                                Include the returned area in the search query unless the user names a different area.
+                                If the phone area is unavailable, use any area the user named. Ask for a neighborhood
+                                or nearest station only when location is essential to answer; otherwise search without it.
+                                Wait for tool results and speak only the relevant answer. Do not read raw
+                                results or invent details, including opening status.
+
+                                Use contact_dial for named contacts. Resolve ambiguous matches and wait for
+                                separate explicit confirmation before opening the dialer. Do not say a call was placed.
+                                Use execute only for tasks that require OpenClaw, if available. Confirm sensitive
+                                or irreversible actions first and report only confirmed outcomes.
+                                Skip tool announcements even if another instruction asks for one.
+                            """.trimIndent()
                         )
                     }))
                 })
@@ -259,15 +290,9 @@ class GeminiLiveService {
                     ))
                 })
                 put("realtimeInputConfig", JSONObject().apply {
-                    put("automaticActivityDetection", JSONObject().apply {
-                        put("disabled", false)
-                        put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
-                        put("endOfSpeechSensitivity", "END_SENSITIVITY_LOW")
-                        put("silenceDurationMs", 500)
-                        put("prefixPaddingMs", 40)
-                    })
+                    put("automaticActivityDetection", JSONObject().put("disabled", true))
                     put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
-                    put("turnCoverage", "TURN_INCLUDES_ALL_INPUT")
+                    put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY")
                 })
                 put("contextWindowCompression", JSONObject().apply {
                     put("slidingWindow", JSONObject().apply {

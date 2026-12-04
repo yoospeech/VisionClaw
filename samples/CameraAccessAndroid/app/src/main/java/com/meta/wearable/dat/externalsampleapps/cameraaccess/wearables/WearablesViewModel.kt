@@ -137,7 +137,7 @@ class WearablesViewModel(application: Application) : AndroidViewModel(applicatio
 
       val permissionStatus = result.getOrNull()
       if (permissionStatus == PermissionStatus.Granted) {
-        _uiState.update { it.copy(isStreaming = true) }
+        _uiState.update { it.copy(isStreaming = true, isPhoneMode = false, isGlassesAudioOnly = false) }
         return@launch
       }
 
@@ -148,18 +148,22 @@ class WearablesViewModel(application: Application) : AndroidViewModel(applicatio
           setRecentError("Permission denied")
         }
         PermissionStatus.Granted -> {
-          _uiState.update { it.copy(isStreaming = true) }
+          _uiState.update { it.copy(isStreaming = true, isPhoneMode = false, isGlassesAudioOnly = false) }
         }
       }
     }
   }
 
+  fun navigateToGlassesAudio() {
+    _uiState.update { it.copy(isStreaming = true, isPhoneMode = false, isGlassesAudioOnly = true) }
+  }
+
   fun navigateToPhoneMode() {
-    _uiState.update { it.copy(isStreaming = true, isPhoneMode = true) }
+    _uiState.update { it.copy(isStreaming = true, isPhoneMode = true, isGlassesAudioOnly = false) }
   }
 
   fun navigateToDeviceSelection() {
-    _uiState.update { it.copy(isStreaming = false, isPhoneMode = false) }
+    _uiState.update { it.copy(isStreaming = false, isPhoneMode = false, isGlassesAudioOnly = false) }
   }
 
   fun showSettings() {

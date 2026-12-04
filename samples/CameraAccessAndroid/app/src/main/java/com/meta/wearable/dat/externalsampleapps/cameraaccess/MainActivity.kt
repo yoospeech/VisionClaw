@@ -14,7 +14,12 @@ import android.Manifest.permission.BLUETOOTH
 import android.Manifest.permission.BLUETOOTH_CONNECT
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.INTERNET
+import android.Manifest.permission.READ_CONTACTS
 import android.Manifest.permission.RECORD_AUDIO
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Bundle
 import android.util.Log
@@ -22,6 +27,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.viewModels
 import com.meta.wearable.dat.core.Wearables
@@ -29,6 +35,7 @@ import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsManager
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.ui.CameraAccessScaffold
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.ui.OverlapTheme
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellableContinuation
@@ -54,6 +61,46 @@ class MainActivity : ComponentActivity() {
         permissionContinuation?.resume(permissionStatus)
         permissionContinuation = null
       }
+
+  private var contactsPermissionRequest: CompletableDeferred<Boolean>? = null
+  private val contactsPermissionLauncher = registerForActivityResult(RequestPermission()) { granted ->
+    val request = contactsPermissionRequest
+    contactsPermissionRequest = null
+    request?.complete(granted)
+    if (!granted && !shouldShowRequestPermissionRationale(READ_CONTACTS)) {
+      AlertDialog.Builder(this)
+        .setMessage("To search contacts by voice, enable Contacts in app settings.")
+        .setPositiveButton("Settings") { _, _ ->
+          startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+    }
+  }
+
+  suspend fun requestContactsPermission(): Boolean {
+    if (checkSelfPermission(READ_CONTACTS) == PERMISSION_GRANTED) return true
+    val request = contactsPermissionRequest ?: CompletableDeferred<Boolean>().also { pending ->
+      contactsPermissionRequest = pending
+      if (shouldShowRequestPermissionRationale(READ_CONTACTS)) {
+        AlertDialog.Builder(this)
+          .setMessage("Contacts access lets VisionClaw find the person you ask to call.")
+          .setPositiveButton(android.R.string.ok) { _, _ -> contactsPermissionLauncher.launch(READ_CONTACTS) }
+          .setNegativeButton(android.R.string.cancel) { _, _ ->
+            contactsPermissionRequest = null
+            pending.complete(false)
+          }
+          .setOnCancelListener {
+            contactsPermissionRequest = null
+            pending.complete(false)
+          }
+          .show()
+      } else {
+        contactsPermissionLauncher.launch(READ_CONTACTS)
+      }
+    }
+    return request.await()
+  }
 
   private var locationPermissionRequest: CompletableDeferred<Boolean>? = null
   private val locationPermissionLauncher = registerForActivityResult(RequestMultiplePermissions()) {
@@ -109,10 +156,12 @@ class MainActivity : ComponentActivity() {
     }
 
     setContent {
-      CameraAccessScaffold(
-          viewModel = viewModel,
-          onRequestWearablesPermission = ::requestWearablesPermission,
-      )
+      OverlapTheme {
+        CameraAccessScaffold(
+            viewModel = viewModel,
+            onRequestWearablesPermission = ::requestWearablesPermission,
+        )
+      }
     }
   }
 

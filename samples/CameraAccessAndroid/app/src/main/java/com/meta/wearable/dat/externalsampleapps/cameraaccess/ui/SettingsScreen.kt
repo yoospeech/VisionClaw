@@ -30,10 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsManager
 
@@ -44,7 +42,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var geminiAPIKey by remember { mutableStateOf(SettingsManager.geminiAPIKey) }
-    var placesApiKey by remember { mutableStateOf(SettingsManager.placesApiKey) }
     var systemPrompt by remember { mutableStateOf(SettingsManager.geminiSystemPrompt) }
     var openClawHost by remember { mutableStateOf(SettingsManager.openClawHost) }
     var openClawPort by remember { mutableStateOf(SettingsManager.openClawPort.toString()) }
@@ -57,7 +54,6 @@ fun SettingsScreen(
 
     fun save() {
         SettingsManager.geminiAPIKey = geminiAPIKey.trim()
-        SettingsManager.placesApiKey = placesApiKey.trim()
         SettingsManager.geminiSystemPrompt = systemPrompt.trim()
         SettingsManager.openClawHost = openClawHost.trim()
         openClawPort.trim().toIntOrNull()?.let { SettingsManager.openClawPort = it }
@@ -70,7 +66,6 @@ fun SettingsScreen(
 
     fun reload() {
         geminiAPIKey = SettingsManager.geminiAPIKey
-        placesApiKey = SettingsManager.placesApiKey
         systemPrompt = SettingsManager.geminiSystemPrompt
         openClawHost = SettingsManager.openClawHost
         openClawPort = SettingsManager.openClawPort.toString()
@@ -109,17 +104,6 @@ fun SettingsScreen(
                 onValueChange = { geminiAPIKey = it },
                 label = "API Key",
                 placeholder = "Enter Gemini API key",
-            )
-
-            SectionHeader("Nearby Places")
-            OutlinedTextField(
-                value = placesApiKey,
-                onValueChange = { placesApiKey = it },
-                label = { Text("Google Places API key") },
-                supportingText = { Text("Required to search for nearby places. The app asks for location when you request a nearby search.") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
             )
 
             SectionHeader("System Prompt")
@@ -214,7 +198,7 @@ fun SettingsScreen(
 
             // Reset
             TextButton(onClick = { showResetDialog = true }) {
-                Text("Reset to Defaults", color = Color.Red)
+                Text("Reset to Defaults", color = MaterialTheme.colorScheme.error)
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -232,7 +216,7 @@ fun SettingsScreen(
                     reload()
                     showResetDialog = false
                 }) {
-                    Text("Reset", color = Color.Red)
+                    Text("Reset", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
