@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,8 +39,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.meta.wearable.dat.camera.types.StreamState
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.MainActivity
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.R
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.gemini.GeminiSessionViewModel
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.places.NearbyPlaces
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamViewModel
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamingMode
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
@@ -66,6 +69,10 @@ fun StreamScreen(
     val webrtcUiState by webrtcViewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val activity = LocalActivity.current as MainActivity
+    val nearbyPlaces = remember(activity) {
+        NearbyPlaces(activity.applicationContext, activity::requestLocationPermission)
+    }
     var cameraEnabled by rememberSaveable { mutableStateOf(true) }
 
     // Wire Gemini VM to Stream VM for frame forwarding
@@ -166,7 +173,7 @@ fun StreamScreen(
                     if (geminiUiState.isGeminiActive) {
                         geminiViewModel.stopSession()
                     } else {
-                        geminiViewModel.startSession()
+                        geminiViewModel.startSession(nearbyPlaces::search)
                     }
                 },
                 isAIActive = geminiUiState.isGeminiActive,

@@ -8,11 +8,14 @@
 
 package com.meta.wearable.dat.externalsampleapps.cameraaccess
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.BLUETOOTH
 import android.Manifest.permission.BLUETOOTH_CONNECT
 import android.Manifest.permission.CAMERA
 import android.Manifest.permission.INTERNET
 import android.Manifest.permission.RECORD_AUDIO
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
@@ -29,6 +32,7 @@ import com.meta.wearable.dat.externalsampleapps.cameraaccess.ui.CameraAccessScaf
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,6 +54,24 @@ class MainActivity : ComponentActivity() {
         permissionContinuation?.resume(permissionStatus)
         permissionContinuation = null
       }
+
+  private var locationPermissionRequest: CompletableDeferred<Boolean>? = null
+  private val locationPermissionLauncher = registerForActivityResult(RequestMultiplePermissions()) {
+    val request = locationPermissionRequest
+    locationPermissionRequest = null
+    request?.complete(checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED ||
+        checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED)
+  }
+
+  suspend fun requestLocationPermission(): Boolean {
+    if (checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED ||
+        checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED) return true
+    val request = locationPermissionRequest ?: CompletableDeferred<Boolean>().also {
+      locationPermissionRequest = it
+      locationPermissionLauncher.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+    }
+    return request.await()
+  }
 
   suspend fun requestWearablesPermission(permission: Permission): PermissionStatus {
     return permissionMutex.withLock {

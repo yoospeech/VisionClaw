@@ -1,20 +1,19 @@
 package com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw
 
-import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 class ToolCallRouter(
     private val bridge: OpenClawBridge,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val findNearbyPlaces: suspend (String, Boolean) -> ToolResult,
 ) {
-    companion object {
-        private const val TAG = "ToolCallRouter"
-    }
-
+    private var closed = false
     private val inFlightJobs = mutableMapOf<String, Job>()
 
     fun handleToolCall(
@@ -24,42 +23,42 @@ class ToolCallRouter(
         val callId = call.id
         val callName = call.name
 
-        Log.d(TAG, "Received: $callName (id: $callId) args: ${call.args}")
-
-        val job = scope.launch {
-            val taskDesc = call.args["task"]?.toString() ?: call.args.toString()
-            val result = bridge.delegateTask(task = taskDesc, toolName = callName)
-
-            if (!coroutineContext[Job]!!.isCancelled) {
-                Log.d(TAG, "Result for $callName (id: $callId): $result")
-                val response = buildToolResponse(callId, callName, result)
-                sendResponse(response)
-            } else {
-                Log.d(TAG, "Task $callId was cancelled, skipping response")
+        scope.launch {
+            if (closed || inFlightJobs.containsKey(callId)) return@launch
+            val job = launch(start = CoroutineStart.LAZY) {
+                try {
+                    val result = when (callName) {
+                        ToolDeclarations.FIND_NEARBY_PLACES -> findNearbyPlaces(
+                            call.args["query"] as? String ?: "",
+                            call.args["openNow"] == true,
+                        )
+                        "execute" -> bridge.delegateTask(
+                            task = call.args["task"]?.toString() ?: call.args.toString(),
+                            toolName = callName,
+                        )
+                        else -> ToolResult.Failure("Unknown tool.")
+                    }
+                    if (isActive) sendResponse(buildToolResponse(callId, callName, result))
+                } finally {
+                    inFlightJobs.remove(callId)
+                }
             }
-
-            inFlightJobs.remove(callId)
+            inFlightJobs[callId] = job
+            job.start()
         }
-
-        inFlightJobs[callId] = job
     }
 
     fun cancelToolCalls(ids: List<String>) {
-        for (id in ids) {
-            inFlightJobs[id]?.let { job ->
-                Log.d(TAG, "Cancelling in-flight call: $id")
-                job.cancel()
-                inFlightJobs.remove(id)
-            }
+        scope.launch {
+            if (closed) return@launch
+            for (id in ids) inFlightJobs[id]?.cancel()
+            bridge.setToolCallStatus(ToolCallStatus.Cancelled(ids.firstOrNull() ?: "unknown"))
         }
-        bridge.setToolCallStatus(ToolCallStatus.Cancelled(ids.firstOrNull() ?: "unknown"))
     }
 
     fun cancelAll() {
-        for ((id, job) in inFlightJobs) {
-            Log.d(TAG, "Cancelling in-flight call: $id")
-            job.cancel()
-        }
+        closed = true
+        inFlightJobs.values.toList().forEach { it.cancel() }
         inFlightJobs.clear()
     }
 

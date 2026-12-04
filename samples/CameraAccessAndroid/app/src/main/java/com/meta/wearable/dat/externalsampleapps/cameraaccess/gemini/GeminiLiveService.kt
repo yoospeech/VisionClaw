@@ -241,15 +241,22 @@ class GeminiLiveService {
                             "text",
                             GeminiConfig.systemInstruction +
                                 "\nUse built-in Google Search when the user asks to search Google " +
-                                "or needs current information. Summarize the results aloud in the user's language."
+                                "or needs current information. When the user asks to find a place near them, " +
+                                "use find_nearby_places with the requested place name or category. " +
+                                "If no nearby results are returned, say so. " +
+                                "If location is unavailable, ask for a neighborhood or station name. " +
+                                "Mention opening status only when the result includes it. " +
+                                "Summarize the results aloud in the user's language. " +
+                                "Call execute only when that tool is available and a task needs OpenClaw."
                         )
                     }))
                 })
                 put("tools", JSONArray().apply {
                     put(JSONObject().put("googleSearch", JSONObject()))
-                    if (GeminiConfig.isOpenClawConfigured) {
-                        put(JSONObject().put("functionDeclarations", ToolDeclarations.allDeclarationsJSON()))
-                    }
+                    put(JSONObject().put(
+                        "functionDeclarations",
+                        ToolDeclarations.declarationsJSON(GeminiConfig.isOpenClawConfigured),
+                    ))
                 })
                 put("realtimeInputConfig", JSONObject().apply {
                     put("automaticActivityDetection", JSONObject().apply {

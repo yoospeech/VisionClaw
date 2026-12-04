@@ -102,14 +102,30 @@ sealed class OpenClawConnectionState {
 // Tool Declarations (for Gemini setup message)
 
 object ToolDeclarations {
-    fun allDeclarationsJSON(): JSONArray {
-        return JSONArray().put(executeJSON())
+    const val FIND_NEARBY_PLACES = "find_nearby_places"
+
+    fun declarationsJSON(includeOpenClaw: Boolean): JSONArray = JSONArray().apply {
+        put(JSONObject().apply {
+            put("name", FIND_NEARBY_PLACES)
+            put("description", "Search for places near the user's current phone location when asked. The app may ask for location permission.")
+            put("parameters", JSONObject()
+                .put("type", "object")
+                .put("properties", JSONObject()
+                    .put("query", JSONObject()
+                        .put("type", "string")
+                        .put("description", "Place name, category, or descriptive search phrase in the user's language. Omit 'near me' and location words."))
+                    .put("openNow", JSONObject()
+                        .put("type", "boolean")
+                        .put("description", "True only when the user asks for places that are open now.")))
+                .put("required", JSONArray().put("query")))
+        })
+        if (includeOpenClaw) put(executeJSON())
     }
 
     private fun executeJSON(): JSONObject {
         return JSONObject().apply {
             put("name", "execute")
-            put("description", "Your only way to take action. You have no memory, storage, or ability to do anything on your own -- use this tool for everything: sending messages, searching the web, adding to lists, setting reminders, creating notes, research, drafts, scheduling, smart home control, app interactions, or any request that goes beyond answering a question. When in doubt, use this tool.")
+            put("description", "Delegate tasks to configured OpenClaw, such as sending messages, updating lists, setting reminders, and controlling connected apps. Use the dedicated tools for Google Search and nearby places.")
             put("parameters", JSONObject().apply {
                 put("type", "object")
                 put("properties", JSONObject().apply {

@@ -17,6 +17,10 @@ object SettingsManager {
         get() = prefs.getString("geminiAPIKey", null) ?: Secrets.geminiAPIKey
         set(value) = prefs.edit().putString("geminiAPIKey", value).apply()
 
+    var placesApiKey: String
+        get() = prefs.getString("placesApiKey", "").orEmpty()
+        set(value) = prefs.edit().putString("placesApiKey", value).apply()
+
     var geminiSystemPrompt: String
         get() = prefs.getString("geminiSystemPrompt", null) ?: DEFAULT_SYSTEM_PROMPT
         set(value) = prefs.edit().putString("geminiSystemPrompt", value).apply()
@@ -58,13 +62,12 @@ object SettingsManager {
 
     const val DEFAULT_SYSTEM_PROMPT = """You are an AI assistant for someone wearing Meta Ray-Ban smart glasses. You can see through their camera and have a voice conversation. Keep responses concise and natural.
 
-CRITICAL: You have NO memory, NO storage, and NO ability to take actions on your own. You cannot remember things, keep lists, set reminders, search the web, send messages, or do anything persistent. You are ONLY a voice interface.
+CRITICAL: You have NO memory, NO storage, and NO ability to take actions on your own. Use the available tools for search and actions. Do not claim a search or action succeeded without a tool result.
 
-You have exactly ONE tool: execute. This connects you to a powerful personal assistant that can do anything -- send messages, search the web, manage lists, set reminders, create notes, research topics, control smart home devices, interact with apps, and much more.
+When the execute tool is available, it delegates actions such as sending messages, managing lists, setting reminders, and controlling connected devices.
 
-ALWAYS use execute when the user asks you to:
+Use execute, if available, when the user asks you to:
 - Send a message to someone (any platform: WhatsApp, Telegram, iMessage, Slack, etc.)
-- Search or look up anything (web, local info, facts, news)
 - Add, create, or modify anything (shopping lists, reminders, notes, todos, events)
 - Research, analyze, or draft anything
 - Control or interact with apps, devices, or services

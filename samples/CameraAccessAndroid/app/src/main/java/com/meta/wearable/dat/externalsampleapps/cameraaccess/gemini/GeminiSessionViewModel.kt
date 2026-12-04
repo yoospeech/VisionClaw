@@ -10,6 +10,7 @@ import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsMa
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.OpenClawConnectionState
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ToolCallRouter
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ToolCallStatus
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.openclaw.ToolResult
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamingMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,7 +49,7 @@ class GeminiSessionViewModel : ViewModel() {
 
     var streamingMode: StreamingMode = StreamingMode.GLASSES
 
-    fun startSession() {
+    fun startSession(findNearbyPlaces: suspend (String, Boolean) -> ToolResult) {
         if (_uiState.value.isGeminiActive) return
 
         if (!GeminiConfig.isConfigured) {
@@ -107,7 +108,7 @@ class GeminiSessionViewModel : ViewModel() {
             openClawBridge.resetSession()
 
             // Wire tool call handling
-            toolCallRouter = ToolCallRouter(openClawBridge, viewModelScope)
+            toolCallRouter = ToolCallRouter(openClawBridge, viewModelScope, findNearbyPlaces)
 
             geminiService.onToolCall = { toolCall ->
                 for (call in toolCall.functionCalls) {
