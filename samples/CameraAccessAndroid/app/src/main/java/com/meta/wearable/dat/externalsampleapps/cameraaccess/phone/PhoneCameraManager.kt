@@ -22,7 +22,8 @@ class PhoneCameraManager(private val context: Context) {
         private const val TAG = "PhoneCameraManager"
     }
 
-    var onFrameCaptured: ((Bitmap) -> Unit)? = null
+    @Volatile var onFrameCaptured: ((Bitmap) -> Unit)? = null
+    private var imageAnalysis: ImageAnalysis? = null
 
     private var cameraProvider: ProcessCameraProvider? = null
     private val executor = Executors.newSingleThreadExecutor()
@@ -30,6 +31,7 @@ class PhoneCameraManager(private val context: Context) {
     fun start(lifecycleOwner: LifecycleOwner) {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         cameraProviderFuture.addListener({
+            if (executor.isShutdown) return@addListener
             try {
                 cameraProvider = cameraProviderFuture.get()
 
@@ -37,6 +39,7 @@ class PhoneCameraManager(private val context: Context) {
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
 
+                this.imageAnalysis = imageAnalysis
                 imageAnalysis.setAnalyzer(executor) { imageProxy ->
                     val bitmap = imageProxyToBitmap(imageProxy)
                     if (bitmap != null) {
@@ -46,7 +49,6 @@ class PhoneCameraManager(private val context: Context) {
                 }
 
                 val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-                cameraProvider?.unbindAll()
                 cameraProvider?.bindToLifecycle(
                     lifecycleOwner,
                     cameraSelector,
@@ -61,8 +63,14 @@ class PhoneCameraManager(private val context: Context) {
     }
 
     fun stop() {
-        cameraProvider?.unbindAll()
+        onFrameCaptured = null
+        imageAnalysis?.let { analysis ->
+            analysis.clearAnalyzer()
+            cameraProvider?.unbind(analysis)
+        }
+        imageAnalysis = null
         cameraProvider = null
+        executor.shutdown()
         Log.d(TAG, "Phone camera stopped")
     }
 

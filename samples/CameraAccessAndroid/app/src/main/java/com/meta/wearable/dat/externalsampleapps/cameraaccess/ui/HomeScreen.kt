@@ -12,6 +12,8 @@ package com.meta.wearable.dat.externalsampleapps.cameraaccess.ui
 
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,13 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.R
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.CaptureSource
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsManager
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 
 @Composable
@@ -57,19 +57,8 @@ fun HomeScreen(
   val activity = LocalActivity.current
   val context = LocalContext.current
 
-  Box(modifier = modifier.fillMaxSize()) {
-    // Settings gear (top-right)
-    Box(modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
-      IconButton(onClick = { viewModel.showSettings() }) {
-        Icon(
-            imageVector = Icons.Default.Settings,
-            contentDescription = "Settings",
-            tint = Color.Gray,
-            modifier = Modifier.size(28.dp),
-        )
-      }
-    }
-
+  val backdrop = if (isSystemInDarkTheme()) AppColor.DarkBackdrop else AppColor.LightBackdrop
+  Box(modifier = modifier.fillMaxSize().background(backdrop)) {
     Column(
         modifier =
             Modifier
@@ -86,11 +75,16 @@ fun HomeScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
-            painter = painterResource(id = R.drawable.camera_access_icon),
-            // Decorative branding: the tips below carry the screen's meaning.
-            contentDescription = null,
-            tint = AppColor.DeepBlue,
-            modifier = Modifier.size(80.dp * LocalDensity.current.density),
+            painter = painterResource(id = R.drawable.ixi_overlap_logo),
+            contentDescription = stringResource(R.string.app_name),
+            tint = Color.Unspecified,
+            modifier = Modifier.size(104.dp),
+        )
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -121,7 +115,7 @@ fun HomeScreen(
         // App Registration Button
         Text(
             text = stringResource(R.string.home_redirect_message),
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
@@ -133,11 +127,21 @@ fun HomeScreen(
             },
         )
 
-        // Phone mode is a capture-source choice, not a navigation state: the
-        // scaffold routes on it, and it sticks across launches like on iOS.
+        // Phone mode button
         SwitchButton(
             label = "Start on Phone",
-            onClick = { SettingsManager.captureSource = CaptureSource.PHONE },
+            onClick = { viewModel.navigateToPhoneMode() },
+        )
+      }
+    }
+    // Settings gear (top-right)
+    Box(modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
+      IconButton(onClick = { viewModel.showSettings() }) {
+        Icon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = "Settings",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(28.dp),
         )
       }
     }
@@ -154,8 +158,7 @@ private fun TipItem(
   Row(modifier = modifier.fillMaxWidth()) {
     Icon(
         painter = painterResource(id = iconResId),
-        // Decorative: the title and body beside it carry the meaning.
-        contentDescription = null,
+        contentDescription = "Tip icon",
         modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(24.dp),
     )
     Spacer(modifier = Modifier.width(12.dp))
@@ -167,7 +170,7 @@ private fun TipItem(
           fontSize = 20.sp,
           fontWeight = FontWeight.SemiBold,
       )
-      Text(text = text, color = Color.Gray)
+      Text(text = text, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

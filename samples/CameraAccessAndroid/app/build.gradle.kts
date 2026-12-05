@@ -22,29 +22,24 @@ android {
     applicationId = "com.meta.wearable.dat.externalsampleapps.cameraaccess"
     minSdk = 31
     targetSdk = 34
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 3
+    versionName = "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables { useSupportLibrary = true }
-    // Real phones are arm64; the x86/x86_64/arm32 native libs tripled the APK
-    // for the benefit of emulators nobody sideloads onto.
-    ndk { abiFilters += listOf("arm64-v8a") }
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = true
-      isShrinkResources = true
+      isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("debug")
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
   }
-  kotlinOptions { jvmTarget = "1.8" }
   buildFeatures { compose = true }
   composeOptions { kotlinCompilerExtensionVersion = "1.5.1" }
   packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
@@ -58,9 +53,18 @@ android {
   }
 }
 
+kotlin {
+  compilerOptions {
+    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+  }
+}
+
 dependencies {
   implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+  implementation("com.google.mediapipe:tasks-audio:1.3.0")
+  implementation("com.google.mlkit:language-id:17.0.6")
   implementation(libs.androidx.activity.compose)
+  implementation("androidx.fragment:fragment:1.8.6")
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.lifecycle.runtime.compose)
@@ -74,9 +78,6 @@ dependencies {
   // VisionClaw additions
   implementation(libs.okhttp)
   implementation(libs.webrtc)
-  implementation(libs.livekit.android)
-  implementation(libs.livekit.android.camerax)
-  implementation(libs.androidx.browser)
   implementation(libs.camerax.core)
   implementation(libs.camerax.camera2)
   implementation(libs.camerax.lifecycle)

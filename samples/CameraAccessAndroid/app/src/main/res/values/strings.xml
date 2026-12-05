@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" project="cameraaccess">
 
+    <string name="app_name" translatable="false">ixi-Overlap</string>
+
     <!-- Home Screen -->
     <string name="register_button_title" description="Connect App">Connect my glasses</string>
     <string name="unregister_button_title" description="Disconnect App">Disconnect</string>
@@ -19,8 +21,8 @@
 
     <!-- Non Stream Screen -->
     <string name="camera_access_icon_description" description="Camera Access icon description">Camera Access icon</string>
-    <string name="non_stream_screen_description" description="Non stream screen description">Tap the Start streaming button to stream video from your glasses or use the camera button to take a photo from your glasses.</string>
-    <string name="non_stream_screen_title" description="Non stream screen title">Stream Your Glasses Camera</string>
+    <string name="non_stream_screen_description" description="Non stream screen description">Use your glasses for video and audio, or start on your phone.</string>
+    <string name="non_stream_screen_title" description="Non stream screen title">Choose how to start</string>
     <string name="waiting_for_active_device" description="Waiting for active device message">Waiting for an active device</string>
 
     <!-- SharePhotoDialog -->
@@ -50,8 +52,10 @@
 
     <!-- Getting Started Sheet -->
     <string name="getting_started_title" description="Getting Started sheet title">Getting started</string>
-    <string name="getting_started_tip_permission" description="Tip about camera permission">First, Camera Access needs permission to use your glasses camera.</string>
+    <string name="getting_started_tip_permission" description="Tip about camera permission">Allow camera access to stream video or take photos with your glasses.</string>
     <string name="getting_started_tip_led" description="Tip about capture LED">The capture LED lets others know when you\'re capturing content or going live.</string>
     <string name="getting_started_tip_photo" description="Tip about photo capture">Capture photos by tapping the camera button.</string>
     <string name="getting_started_continue" description="Continue button">Continue</string>
+    <string name="turn_camera_off">Turn camera off</string>
+    <string name="turn_camera_on">Turn camera on</string>
 </resources>

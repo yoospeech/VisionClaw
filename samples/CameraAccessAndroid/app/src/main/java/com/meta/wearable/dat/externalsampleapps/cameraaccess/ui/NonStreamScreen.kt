@@ -37,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,8 +58,6 @@ import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.core.types.RegistrationState
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.R
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.CaptureSource
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.settings.SettingsManager
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 import kotlinx.coroutines.launch
 
@@ -76,13 +72,13 @@ fun NonStreamScreen(
   val gettingStartedSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val scope = rememberCoroutineScope()
   var dropdownExpanded by remember { mutableStateOf(false) }
-  val isDisconnectEnabled = uiState.registrationState is RegistrationState.Registered
+  val isDisconnectEnabled = uiState.registrationState == RegistrationState.REGISTERED
   val activity = LocalActivity.current
   val context = LocalContext.current
 
-  MaterialTheme(colorScheme = darkColorScheme()) {
+  OverlapTheme(darkTheme = true) {
     Box(
-        modifier = modifier.fillMaxSize().background(Color.Black).padding(all = 24.dp),
+        modifier = modifier.fillMaxSize().background(AppColor.DarkBackdrop).padding(all = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
       // Top bar: settings + disconnect
@@ -134,66 +130,76 @@ fun NonStreamScreen(
       }
 
       Column(
+          modifier = Modifier.fillMaxSize().systemBarsPadding().padding(top = 48.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(
-            painter = painterResource(id = R.drawable.camera_access_icon),
-            contentDescription = stringResource(R.string.camera_access_icon_description),
-            tint = Color.White,
-            modifier = Modifier.size(80.dp * LocalDensity.current.density),
-        )
-        Text(
-            text = stringResource(R.string.non_stream_screen_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            color = Color.White,
-        )
-        Text(
-            text = stringResource(R.string.non_stream_screen_description),
-            textAlign = TextAlign.Center,
-            color = Color.White,
-        )
-      }
-
-      Column(
-          modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        if (!uiState.hasActiveDevice) {
-          Row(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.padding(bottom = 4.dp),
-          ) {
-            Icon(
-                painter = painterResource(id = R.drawable.hourglass_icon),
-                contentDescription = "Waiting for device",
-                tint = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.waiting_for_active_device),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
-            )
-          }
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            painter = painterResource(id = R.drawable.ixi_overlap_logo),
+            contentDescription = stringResource(R.string.app_name),
+            tint = Color.Unspecified,
+            modifier = Modifier.size(104.dp),
+          )
         }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text(
+              text = stringResource(R.string.non_stream_screen_title),
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
+              color = Color.White,
+          )
+          Text(
+              text = stringResource(R.string.non_stream_screen_description),
+              style = MaterialTheme.typography.bodyMedium,
+              textAlign = TextAlign.Center,
+              color = Color.White.copy(alpha = 0.75f),
+          )
+          if (!uiState.hasActiveDevice) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+              Icon(
+                  painter = painterResource(id = R.drawable.hourglass_icon),
+                  contentDescription = "Waiting for device",
+                  tint = Color.White.copy(alpha = 0.7f),
+                  modifier = Modifier.size(16.dp),
+              )
+              Text(
+                  text = stringResource(R.string.waiting_for_active_device),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = Color.White.copy(alpha = 0.7f),
+              )
+            }
+          }
 
-        // Start Streaming Button (glasses)
-        SwitchButton(
-            label = stringResource(R.string.stream_button_title),
-            onClick = { viewModel.navigateToStreaming(onRequestWearablesPermission) },
-            enabled = uiState.hasActiveDevice,
-        )
+          // Start Streaming Button (glasses)
+          SwitchButton(
+              label = "Glasses · Video + Audio",
+              onClick = { viewModel.navigateToStreaming(onRequestWearablesPermission) },
+              enabled = uiState.hasActiveDevice,
+          )
 
-        // Start on Phone Button
-        SwitchButton(
-            label = "Start on Phone",
-            onClick = { SettingsManager.captureSource = CaptureSource.PHONE },
-        )
+          SwitchButton(
+              label = "Glasses · Audio Only",
+              onClick = viewModel::navigateToGlassesAudio,
+              enabled = uiState.hasActiveDevice,
+          )
+
+          // Start on Phone Button
+          SwitchButton(
+              label = "Start on Phone",
+              onClick = { viewModel.navigateToPhoneMode() },
+          )
+        }
       }
 
       // Getting Started Sheet

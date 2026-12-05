@@ -112,7 +112,7 @@ private fun ActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = AppColor.DeepBlue,
+    containerColor: Color = AppColor.BrandPurple,
     contentColor: Color = Color.White,
 ) {
   Button(

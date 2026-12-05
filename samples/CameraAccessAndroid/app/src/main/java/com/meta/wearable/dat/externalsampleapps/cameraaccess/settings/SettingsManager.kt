@@ -2,152 +2,92 @@ package com.meta.wearable.dat.externalsampleapps.cameraaccess.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.Secrets
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-
-/**
- * Which realtime model answers. The choice travels to the agent worker as
- * room-token metadata; the phone never talks to either provider directly.
- */
-// OpenAI is the default engine. The picker renders entries in declaration
-// order, so listing it first also makes it the left-hand segment.
-enum class IntelligenceEngine(val value: String, val label: String) {
-    OPENAI("openai", "OpenAI"),
-    GEMINI("gemini", "Gemini");
-
-    companion object {
-        fun fromValue(value: String?): IntelligenceEngine =
-            entries.firstOrNull { it.value == value } ?: OPENAI
-    }
-}
-
-/**
- * Where video comes from. The app is a vision assistant first -- it opens
- * looking at the world through the phone -- and glasses are one capture
- * source, selected in Settings, rather than a mode the user must decide about
- * at launch. Exposed as a flow so the root scaffold swaps the capture
- * pipeline live when the setting changes.
- */
-enum class CaptureSource(val value: String, val label: String) {
-    PHONE("phone", "Phone Camera"),
-    GLASSES("glasses", "Glasses");
-
-    companion object {
-        fun fromValue(value: String?): CaptureSource =
-            entries.firstOrNull { it.value == value } ?: PHONE
-    }
-}
 
 object SettingsManager {
     private const val PREFS_NAME = "visionclaw_settings"
-    private const val DEFAULT_SIGNALING_URL = "wss://YOUR_SIGNALING_SERVER"
 
     private lateinit var prefs: SharedPreferences
 
-    private val _captureSourceFlow = MutableStateFlow(CaptureSource.PHONE)
-    val captureSourceFlow: StateFlow<CaptureSource> = _captureSourceFlow.asStateFlow()
-
-    // Whether the app may show anything beyond the sign-in gate. A flow so a
-    // token cleared from deep inside a call (revoked account -> 401) drops the
-    // root scaffold back to the gate without a settings round-trip.
-    private val _unlockedFlow = MutableStateFlow(false)
-    val unlockedFlow: StateFlow<Boolean> = _unlockedFlow.asStateFlow()
-
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        _captureSourceFlow.value = CaptureSource.fromValue(prefs.getString("captureSource", null))
-        refreshUnlocked()
     }
 
-    fun refreshUnlocked() {
-        _unlockedFlow.value = isUnlocked
-    }
+    var geminiSystemPrompt: String
+        get() = prefs.getString("geminiSystemPrompt", null) ?: DEFAULT_SYSTEM_PROMPT
+        set(value) = prefs.edit().putString("geminiSystemPrompt", value).apply()
 
-    var captureSource: CaptureSource
-        get() = _captureSourceFlow.value
-        set(value) {
-            prefs.edit().putString("captureSource", value.value).apply()
-            _captureSourceFlow.value = value
-        }
+    var googleSearchApiKey: String
+        get() = prefs.getString("googleSearchApiKey", "").orEmpty()
+        set(value) = prefs.edit().putString("googleSearchApiKey", value).apply()
 
-    /** Full base URL of the hosted gateway, scheme included (e.g. "https://gw.example.com"). */
-    var gatewayBaseUrl: String
-        get() = prefs.getString("gatewayBaseUrl", null) ?: Secrets.gatewayBaseUrl
-        set(value) = prefs.edit().putString("gatewayBaseUrl", value).apply()
+    var qwenTtsEnabled: Boolean
+        get() = prefs.getBoolean("qwenTtsEnabled", true)
+        set(value) = prefs.edit().putBoolean("qwenTtsEnabled", value).apply()
 
-    var gatewayToken: String
-        get() = prefs.getString("gatewayToken", null) ?: Secrets.gatewayToken
-        set(value) {
-            prefs.edit().putString("gatewayToken", value).apply()
-            refreshUnlocked()
-        }
+    var phononTtsEnabled: Boolean
+        get() = prefs.getBoolean("phononTtsEnabled", false)
+        set(value) = prefs.edit().putBoolean("phononTtsEnabled", value).apply()
 
-    /** Google account the token was issued to; null for access-code sign-ins. */
-    var accountEmail: String?
-        get() = prefs.getString("accountEmail", null)
-        set(value) = prefs.edit().putString("accountEmail", value).apply()
+    var phononLanguage: String
+        get() = prefs.getString("phononLanguage", "en") ?: "en"
+        set(value) = prefs.edit().putString("phononLanguage", value).apply()
 
-    var accountUserId: String?
-        get() = prefs.getString("accountUserId", null)
-        set(value) = prefs.edit().putString("accountUserId", value).apply()
+    var openClawHost: String
+        get() = prefs.getString("openClawHost", "").orEmpty()
+        set(value) = prefs.edit().putString("openClawHost", value).apply()
 
-    /** approved | pending | revoked, as last reported by GET /me. */
-    var accountStatus: String?
-        get() = prefs.getString("accountStatus", null)
-        set(value) {
-            prefs.edit().putString("accountStatus", value).apply()
-            refreshUnlocked()
-        }
+    var openClawPort: Int
+        get() = prefs.getInt("openClawPort", 18789)
+        set(value) = prefs.edit().putInt("openClawPort", value).apply()
 
-    /** Pending accounts hold a real token but every endpoint answers 401. */
-    val isUnlocked: Boolean
-        get() = isGatewayConfigured && accountStatus != "pending"
+    var openClawHookToken: String
+        get() = prefs.getString("openClawHookToken", "").orEmpty()
+        set(value) = prefs.edit().putString("openClawHookToken", value).apply()
 
-    fun signOut() {
-        prefs.edit()
-            .remove("gatewayToken")
-            .remove("accountEmail")
-            .remove("accountUserId")
-            .remove("accountStatus")
-            .apply()
-        refreshUnlocked()
-    }
-
-    // An unfilled Secrets.kt.example placeholder is not empty, so without this
-    // a fresh clone reports "configured" and then fails with a 401 that looks
-    // like a server problem rather than a missing token.
-    val isGatewayConfigured: Boolean
-        get() = gatewayBaseUrl.startsWith("http") &&
-            gatewayToken.isNotEmpty() &&
-            !gatewayToken.startsWith("YOUR_")
-
-    var intelligenceEngine: IntelligenceEngine
-        get() = IntelligenceEngine.fromValue(prefs.getString("intelligenceEngine", null))
-        set(value) = prefs.edit().putString("intelligenceEngine", value.value).apply()
-
-    var showCaptions: Boolean
-        get() = prefs.getBoolean("showCaptions", true)
-        set(value) = prefs.edit().putBoolean("showCaptions", value).apply()
-
-    /**
-     * Assistive mode, for blind and low-vision users: the agent switches to a
-     * speech-first prompt (clock directions, verbatim reading, no safety
-     * claims) and the call plays short audio cues for state changes. Off by
-     * default, so everyone else's experience is unchanged.
-     */
-    var assistiveMode: Boolean
-        get() = prefs.getBoolean("assistiveMode", false)
-        set(value) = prefs.edit().putBoolean("assistiveMode", value).apply()
+    var openClawGatewayToken: String
+        get() = prefs.getString("openClawGatewayToken", "").orEmpty()
+        set(value) = prefs.edit().putString("openClawGatewayToken", value).apply()
 
     var webrtcSignalingURL: String
-        get() = prefs.getString("webrtcSignalingURL", null) ?: DEFAULT_SIGNALING_URL
+        get() = prefs.getString("webrtcSignalingURL", "").orEmpty()
         set(value) = prefs.edit().putString("webrtcSignalingURL", value).apply()
+
+    var videoStreamingEnabled: Boolean
+        get() = prefs.getBoolean("videoStreamingEnabled", true)
+        set(value) = prefs.edit().putBoolean("videoStreamingEnabled", value).apply()
+
+    var proactiveNotificationsEnabled: Boolean
+        get() = prefs.getBoolean("proactiveNotificationsEnabled", true)
+        set(value) = prefs.edit().putBoolean("proactiveNotificationsEnabled", value).apply()
 
     fun resetAll() {
         prefs.edit().clear().apply()
-        _captureSourceFlow.value = CaptureSource.PHONE
-        refreshUnlocked()
     }
+
+    const val DEFAULT_SYSTEM_PROMPT = """You are an AI assistant for someone wearing Meta Ray-Ban smart glasses. You can see through their camera and have a voice conversation. Keep responses concise and natural. Answer directly in one or two short sentences by default. Give more detail only when the user asks or when it is necessary to answer accurately. Avoid repeating information the user already heard.
+
+If the user starts speaking while you are replying, stop speaking immediately, even mid-sentence. Listen to the new input before responding.
+
+CRITICAL: You have NO memory, NO storage, and NO ability to take actions on your own. Use the available tools for search and actions. Do not claim a search or action succeeded without a tool result.
+
+When the execute tool is available, it delegates actions such as sending messages, managing lists, setting reminders, and controlling connected devices.
+
+Use execute, if available, when the user asks you to:
+- Send a message to someone (any platform: WhatsApp, Telegram, iMessage, Slack, etc.)
+- Add, create, or modify anything (shopping lists, reminders, notes, todos, events)
+- Research, analyze, or draft anything
+- Control or interact with apps, devices, or services
+- Remember or store any information for later
+
+Be detailed in your task description. Include all relevant context: names, content, platforms, quantities, etc. The assistant works better with complete information.
+
+NEVER pretend to do these things yourself.
+
+IMPORTANT: Before calling execute, ALWAYS speak a brief acknowledgment first. For example:
+- "Sure, let me add that to your shopping list." then call execute.
+- "Got it, searching for that now." then call execute.
+- "On it, sending that message." then call execute.
+Never call execute silently -- the user needs verbal confirmation that you heard them and are working on it. The tool may take several seconds to complete, so the acknowledgment lets them know something is happening.
+
+For messages, confirm recipient and content before delegating unless clearly urgent."""
 }
