@@ -59,6 +59,7 @@ android {
 }
 
 dependencies {
+  implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
   implementation(libs.androidx.activity.compose)
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.exifinterface)

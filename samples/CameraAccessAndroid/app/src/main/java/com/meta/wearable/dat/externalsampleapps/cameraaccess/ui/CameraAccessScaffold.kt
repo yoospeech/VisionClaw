@@ -65,22 +65,13 @@ fun CameraAccessScaffold(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val captureSource by SettingsManager.captureSourceFlow.collectAsStateWithLifecycle()
-  val liveKitViewModel: LiveKitSessionViewModel = composeViewModel()
   val snackbarHostState = remember { SnackbarHostState() }
   // Builds ship without a gateway token (it is per-person identity), so an
   // install with none configured -- or one whose account is still pending
   // approval -- sees only the sign-in gate. The flow also drops a revoked
   // account back here mid-session. Re-checked when Settings closes because
   // the token can be edited or reset there.
-  val unlocked by SettingsManager.unlockedFlow.collectAsStateWithLifecycle()
-  LaunchedEffect(uiState.isSettingsVisible) {
-    if (!uiState.isSettingsVisible) SettingsManager.refreshUnlocked()
-  }
-  if (!unlocked) {
-    AccessCodeScreen(onUnlocked = { SettingsManager.refreshUnlocked() }, modifier = modifier)
-    return
-  }
-
+  // Local inference does not require gateway authentication.
   // Observe camera permission errors and show snackbar
   LaunchedEffect(uiState.recentError) {
     uiState.recentError?.let { errorMessage ->
@@ -95,9 +86,6 @@ fun CameraAccessScaffold(
   // the new source.
   var previousSource by remember { mutableStateOf<CaptureSource?>(null) }
   LaunchedEffect(captureSource) {
-    if (previousSource != null && previousSource != captureSource) {
-      liveKitViewModel.leave()
-    }
     when (captureSource) {
       CaptureSource.GLASSES ->
           // Initializes the DAT SDK on first use (no-op afterwards) so phone
@@ -145,17 +133,12 @@ fun CameraAccessScaffold(
         // Phone mode is the app's front door: no onboarding, no intermediate
         // screen -- the camera preview + call button IS the home screen.
         captureSource == CaptureSource.PHONE ->
-            LiveKitStreamScreen(
-                onOpenSettings = { viewModel.showSettings() },
-            )
+            LocalGemmaScreen(viewModel, false, { viewModel.showSettings() })
         // Glasses mode with registered glasses: the SAME call screen, with
         // glasses frames as the video source, is the root -- streaming
         // auto-starts, so there is no start-choice interstitial.
         uiState.isRegistered ->
-            LiveKitStreamScreen(
-                onOpenSettings = { viewModel.showSettings() },
-                glassesIssue = uiState.glassesIssue,
-            )
+            LocalGemmaScreen(viewModel, true, { viewModel.showSettings() })
         // Unregistered glasses mode: the connect screen.
         else ->
             HomeScreen(

@@ -1,0 +1,5 @@
+# Local CPU prototype
+
+Select the standard Gemma 4 E2B IT .litertlm model from https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm (not an NPU build). Copy it to Downloads and choose Load model. The app copies the model into private storage; allow space for both copies. Phone and glasses camera use the existing StreamViewModel. Record then Finish voice sends a bounded 16 kHz mono WAV and optionally the current frame. Send accepts text. Stop cancels generation or recording. Install offline Korean/English Android TTS voices for speech output. No gateway sign-in or LiveKit auto-start is used by the new main screen.
+
+Prototype only: no automatic VAD/AEC/barge-in, no streaming TTS, no device or Gradle build verification. Existing cloud classes remain in source for later migration but are not used by the local main screen. Settings may retain gateway-specific controls. No GPU/NPU path. Test camera permissions, DAT registration, audio routing, memory, model format and TTS on actual hardware before release.
